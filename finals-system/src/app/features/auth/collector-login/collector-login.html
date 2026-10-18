@@ -1,0 +1,93 @@
+<!-- collector-login.html -->
+<div class="cl-wrapper">
+
+  <div class="cl-card">
+
+    <!-- Brand -->
+    <div class="cl-brand">
+      <span class="cl-brand-icon">♻️</span>
+      <div>
+        <div class="cl-brand-name">EcoAdmin</div>
+        <div class="cl-brand-sub">Waste Management System</div>
+      </div>
+    </div>
+
+    <div class="cl-divider"></div>
+
+    <!-- Heading -->
+    <div class="cl-head">
+      <h2 class="cl-title">Collector Login</h2>
+      <p class="cl-subtitle">Authenticate your collector account to continue.</p>
+    </div>
+
+    <!-- Email -->
+    <div class="cl-field">
+      <label class="cl-label">Email Address</label>
+      <div class="cl-input-wrap">
+        <span class="cl-input-icon">📧</span>
+        <input
+          class="cl-input"
+          [(ngModel)]="email"
+          type="email"
+          placeholder="Enter your email"
+          [disabled]="isLoading">
+      </div>
+      <span class="cl-error" *ngIf="errorEmail">⚠ Email is required.</span>
+    </div>
+
+    <!-- Password -->
+    <div class="cl-field">
+      <label class="cl-label">Password</label>
+      <div class="cl-input-wrap">
+        <span class="cl-input-icon">🔒</span>
+        <input
+          class="cl-input"
+          [(ngModel)]="password"
+          type="password"
+          placeholder="Enter your password"
+          [disabled]="isLoading">
+      </div>
+      <span class="cl-error" *ngIf="errorPassword">⚠ Password is required.</span>
+    </div>
+
+    <!-- Collector ID -->
+    <!-- NOTE: This is used as an extra identity check.
+         The actual authentication is done via Firebase Auth
+         and verified against the collectors collection. -->
+    <div class="cl-field">
+      <label class="cl-label">Collector ID</label>
+      <div class="cl-input-wrap">
+        <span class="cl-input-icon">🪪</span>
+        <input
+          class="cl-input"
+          [(ngModel)]="collectorId"
+          placeholder="Enter your collector ID"
+          [disabled]="isLoading">
+      </div>
+      <span class="cl-error" *ngIf="errorId">⚠ Collector ID is required.</span>
+    </div>
+
+    <!-- Button -->
+    <button
+      class="cl-btn"
+      (click)="login()"
+      [disabled]="isLoading">
+      {{ isLoading ? 'Authenticating...' : 'Authenticate' }}
+    </button>
+
+    <!-- Footer note -->
+    <p class="cl-footer-note">
+      🛡️ Secure login — for authorized collectors only.
+    </p>
+
+  </div>
+
+</div>
+
+<!-- Popup Toast -->
+<div class="cl-popup" [ngClass]="type" *ngIf="showPopup">
+  <span class="cl-popup-icon">
+    {{ type === 'success' ? '✅' : '❌' }}
+  </span>
+  <span>{{ message }}</span>
+</div>

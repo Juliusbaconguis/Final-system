@@ -1,0 +1,30 @@
+<div class="container">
+  <div class="card">
+
+    <h2>Select Role</h2>
+    <p class="subtitle">Choose your access level</p>
+
+    <div class="roles">
+
+      <div class="role-box" (click)="goAdmin()">
+        <div class="icon">🛠️</div>
+        <h3>Admin</h3>
+        <p>System management & control</p>
+      </div>
+
+      <div class="role-box" (click)="goCollector()">
+        <div class="icon">🚛</div>
+        <h3>Collector</h3>
+        <p>Waste collection operations</p>
+      </div>
+
+      <div class="role-box" (click)="goResident()">
+        <div class="icon">🏠</div>
+        <h3>Resident</h3>
+        <p>Report and track waste</p>
+      </div>
+
+    </div>
+
+  </div>
+</div>

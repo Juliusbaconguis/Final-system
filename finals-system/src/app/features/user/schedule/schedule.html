@@ -1,0 +1,337 @@
+<div class="schedule-page">
+
+  <aside class="schedule-sidebar">
+
+    <div>
+
+      <h1>Schedule</h1>
+
+      <p class="side-subtitle">
+        Collection Management
+      </p>
+
+      <div class="nav-buttons">
+
+        <button
+          class="menu-btn"
+          [class.active]="activeModal === 'schedule'"
+          (click)="openModal('schedule')">
+          🗓️ View Schedule
+        </button>
+
+        <button
+          class="menu-btn"
+          [class.active]="activeModal === 'all'"
+          (click)="openModal('all')">
+          🌐 All Zones
+        </button>
+
+        <button
+          class="menu-btn"
+          [class.active]="activeModal === 'tips'"
+          (click)="openModal('tips')">
+          💡 Collection Tips
+        </button>
+
+      </div>
+
+    </div>
+
+    <button class="back-btn" (click)="goHome()">
+      ← Back Home
+    </button>
+
+  </aside>
+
+  <main class="schedule-main">
+
+    <div class="hero-box">
+
+      <div class="welcome-badge">
+        Resident Schedule System
+      </div>
+
+      <h2>Good Day {{ fullName }}</h2>
+
+      <h3>Welcome to Collection Schedule Page</h3>
+
+      <p>
+        Check your waste collection schedule, view all zone schedules,
+        and learn proper preparation tips before the collector arrives.
+      </p>
+
+      <!-- QUICK INFO CARDS -->
+
+      <div class="quick-info">
+
+        <div class="quick-card">
+          <span class="quick-icon">📍</span>
+          <div>
+            <small>Your Zone</small>
+            <strong>{{ zone || 'Not Set' }}</strong>
+          </div>
+        </div>
+
+        <div class="quick-card">
+          <span class="quick-icon">📅</span>
+          <div>
+            <small>My Schedules</small>
+            <strong>{{ mySchedules.length }} upcoming</strong>
+          </div>
+        </div>
+
+        <div class="quick-card">
+          <span class="quick-icon">🌐</span>
+          <div>
+            <small>Total Schedules</small>
+            <strong>{{ allSchedules.length }} all zones</strong>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+</div>
+
+
+
+<div class="modal-overlay" *ngIf="activeModal === 'schedule'">
+
+  <div class="schedule-modal large-modal">
+
+    <button class="close-btn" (click)="closeModal()">×</button>
+
+    <h2>🗓️ My Collection Schedule</h2>
+
+    <p class="modal-description">
+      Showing schedules for your registered zone.
+    </p>
+
+    
+
+    <div class="month-banner">
+
+      <div>
+        <span>Your Zone</span>
+        <strong>{{ zone || 'Not Set' }}</strong>
+      </div>
+
+      <div>
+        <span>Schedules Found</span>
+        <strong>{{ mySchedules.length }}</strong>
+      </div>
+
+    </div>
+
+    
+
+    <div class="loading-row" *ngIf="loadingSchedules">
+      <div class="mini-spinner"></div>
+      <span>Loading schedules...</span>
+    </div>
+
+    
+
+    <div
+      class="empty-state"
+      *ngIf="!loadingSchedules && mySchedules.length === 0">
+      <span>📭</span>
+      <p>No schedules found for {{ zone || 'your zone' }} yet.</p>
+      <small>The admin will post schedules soon.</small>
+    </div>
+
+    
+
+    <div
+      class="table-wrapper"
+      *ngIf="!loadingSchedules && mySchedules.length > 0">
+
+      <table>
+
+        <thead>
+          <tr>
+            <th>Zone</th>
+            <th>Collection Date</th>
+            <th>Time</th>
+            <th>Waste Type</th>
+            <th>Reminder</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          <tr
+            *ngFor="let item of mySchedules"
+            [class.upcoming-row]="isUpcoming(item.date)">
+
+            <td><strong>{{ item.zone }}</strong></td>
+
+            
+            <td>{{ formatDate(item.date) }}</td>
+
+            <td>🕐 {{ item.time }}</td>
+
+            <td>
+              <span
+                class="type-badge"
+                [ngClass]="getTypeClass(item.type)">
+                {{ item.type }}
+              </span>
+            </td>
+
+            <td>{{ item.note || '—' }}</td>
+
+          </tr>
+
+        </tbody>
+
+      </table>
+
+    </div>
+
+    <div class="schedule-note">
+      <strong>Reminder:</strong>
+      Place properly segregated garbage outside before collection time.
+    </div>
+
+  </div>
+
+</div>
+
+
+
+<div class="modal-overlay" *ngIf="activeModal === 'all'">
+
+  <div class="schedule-modal large-modal">
+
+    <button class="close-btn" (click)="closeModal()">×</button>
+
+    <h2>🌐 All Zones Schedule</h2>
+
+    <p class="modal-description">
+      Full collection schedule for all zones.
+      Your zone <strong>{{ zone }}</strong> is highlighted.
+    </p>
+
+    
+
+    <div class="loading-row" *ngIf="loadingSchedules">
+      <div class="mini-spinner"></div>
+      <span>Loading schedules...</span>
+    </div>
+
+    
+
+    <div
+      class="empty-state"
+      *ngIf="!loadingSchedules && allSchedules.length === 0">
+      <span>📭</span>
+      <p>No schedules posted yet.</p>
+    </div>
+
+    
+
+    <div
+      class="table-wrapper"
+      *ngIf="!loadingSchedules && allSchedules.length > 0">
+
+      <table>
+
+        <thead>
+          <tr>
+            <th>Zone</th>
+            <th>Collection Date</th>
+            <th>Time</th>
+            <th>Waste Type</th>
+            <th>Reminder</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          <tr
+            *ngFor="let item of allSchedules"
+            [class.my-zone]="item.zone === zone"
+            [class.upcoming-row]="isUpcoming(item.date)">
+
+            <td>
+              <strong>{{ item.zone }}</strong>
+              <span
+                class="my-zone-tag"
+                *ngIf="item.zone === zone">
+                You
+              </span>
+            </td>
+
+            <td>{{ formatDate(item.date) }}</td>
+
+            <td>🕐 {{ item.time }}</td>
+
+            <td>
+              <span
+                class="type-badge"
+                [ngClass]="getTypeClass(item.type)">
+                {{ item.type }}
+              </span>
+            </td>
+
+            <td>{{ item.note || '—' }}</td>
+
+          </tr>
+
+        </tbody>
+
+      </table>
+
+    </div>
+
+    <div class="schedule-note">
+      <strong>Note:</strong>
+      Rows highlighted in green are your zone's schedules.
+    </div>
+
+  </div>
+
+</div>
+
+
+
+<div class="modal-overlay" *ngIf="activeModal === 'tips'">
+
+  <div class="schedule-modal">
+
+    <button class="close-btn" (click)="closeModal()">×</button>
+
+    <h2>💡 Collection Tips</h2>
+
+    <p class="modal-description">
+      Follow these reminders to help collectors work faster
+      and keep the barangay clean.
+    </p>
+
+    <div class="tips-grid">
+
+      <div class="tip-card" *ngFor="let tip of tips">
+
+        <div class="tip-icon">{{ tip.icon }}</div>
+
+        <h3>{{ tip.title }}</h3>
+
+        <p>{{ tip.text }}</p>
+
+      </div>
+
+    </div>
+
+    <div class="schedule-note">
+      <strong>Important:</strong>
+      Always follow your zone schedule and avoid putting garbage
+      outside too early.
+    </div>
+
+  </div>
+
+</div>

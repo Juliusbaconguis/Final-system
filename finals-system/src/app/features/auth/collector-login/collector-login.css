@@ -1,0 +1,324 @@
+/* ============================================================
+   COLLECTOR LOGIN — COMPONENT STYLESHEET
+   All styles are scoped to this component only.
+   No reliance on global styles whatsoever.
+   Consistent with the admin dashboard dark design system.
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap');
+
+/* Host fills the viewport */
+:host {
+  display: block;
+  width: 100%;
+  min-height: 100vh;
+  font-family: 'DM Sans', sans-serif;
+}
+
+/* ============================================================
+   WRAPPER — full screen centered layout
+   ============================================================ */
+
+.cl-wrapper {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: linear-gradient(135deg, #0a1628 0%, #0f1f2e 50%, #0d2a1a 100%);
+  font-family: 'DM Sans', sans-serif;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Subtle background pattern circles */
+.cl-wrapper::before,
+.cl-wrapper::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.cl-wrapper::before {
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, rgba(22,163,74,0.08) 0%, transparent 70%);
+  top: -100px;
+  right: -100px;
+}
+
+.cl-wrapper::after {
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(59,130,246,0.06) 0%, transparent 70%);
+  bottom: -80px;
+  left: -80px;
+}
+
+/* ============================================================
+   CARD
+   ============================================================ */
+
+.cl-card {
+  width: 100%;
+  max-width: 420px;
+  background: rgba(255,255,255,0.04);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 22px;
+  padding: 36px 36px 28px;
+  box-shadow:
+    0 24px 64px rgba(0,0,0,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.08);
+  position: relative;
+  z-index: 1;
+  animation: cardIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  box-sizing: border-box;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ============================================================
+   BRAND
+   ============================================================ */
+
+.cl-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.cl-brand-icon {
+  font-size: 32px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 8px rgba(22,163,74,0.4));
+}
+
+.cl-brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.3px;
+  line-height: 1;
+}
+
+.cl-brand-sub {
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  margin-top: 3px;
+  letter-spacing: 0.2px;
+}
+
+/* ============================================================
+   DIVIDER
+   ============================================================ */
+
+.cl-divider {
+  border: none;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin-bottom: 22px;
+}
+
+/* ============================================================
+   HEADING
+   ============================================================ */
+
+.cl-head {
+  margin-bottom: 24px;
+}
+
+.cl-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.4px;
+  margin: 0 0 6px;
+  line-height: 1.2;
+}
+
+.cl-subtitle {
+  font-size: 13px;
+  color: rgba(255,255,255,0.45);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ============================================================
+   FIELDS
+   ============================================================ */
+
+.cl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.cl-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.6);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.cl-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cl-input-icon {
+  position: absolute;
+  left: 13px;
+  font-size: 15px;
+  pointer-events: none;
+  opacity: 0.55;
+  z-index: 1;
+}
+
+.cl-input {
+  width: 100%;
+  padding: 12px 14px 12px 42px;
+  background: rgba(255,255,255,0.06);
+  border: 1.5px solid rgba(255,255,255,0.1);
+  border-radius: 11px;
+  font-size: 14px;
+  font-family: 'DM Sans', sans-serif;
+  color: #ffffff;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  box-sizing: border-box;
+}
+
+.cl-input::placeholder {
+  color: rgba(255,255,255,0.28);
+}
+
+.cl-input:focus {
+  border-color: #16a34a;
+  background: rgba(22,163,74,0.08);
+  box-shadow: 0 0 0 3px rgba(22,163,74,0.15);
+}
+
+/* Error state */
+.cl-error {
+  font-size: 11.5px;
+  color: #fca5a5;
+  font-weight: 500;
+  padding-left: 2px;
+}
+
+/* ============================================================
+   BUTTON
+   ============================================================ */
+
+.cl-btn {
+  width: 100%;
+  padding: 13px 20px;
+  margin-top: 8px;
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #ffffff;
+  border: none;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  letter-spacing: 0.2px;
+  box-shadow:
+    0 4px 20px rgba(22,163,74,0.4),
+    inset 0 1px 0 rgba(255,255,255,0.15);
+  transition: transform 0.15s, opacity 0.15s, box-shadow 0.15s;
+}
+
+.cl-btn:hover {
+  transform: translateY(-2px);
+  opacity: 0.92;
+  box-shadow:
+    0 8px 28px rgba(22,163,74,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.15);
+}
+
+.cl-btn:active {
+  transform: scale(0.98);
+}
+
+/* ============================================================
+   FOOTER NOTE
+   ============================================================ */
+
+.cl-footer-note {
+  text-align: center;
+  font-size: 11.5px;
+  color: rgba(255,255,255,0.3);
+  margin-top: 20px;
+  margin-bottom: 0;
+  line-height: 1.5;
+}
+
+/* ============================================================
+   POPUP TOAST — fixed top center, fast appear
+   ============================================================ */
+
+.cl-popup {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 22px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  color: #ffffff;
+  z-index: 999;
+  white-space: nowrap;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  animation: popupIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+
+@keyframes popupIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.94); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+.cl-popup.success {
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  border: 1px solid rgba(255,255,255,0.15);
+}
+
+.cl-popup.error {
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  border: 1px solid rgba(255,255,255,0.15);
+}
+
+.cl-popup-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 480px) {
+  .cl-card {
+    padding: 28px 22px 22px;
+    border-radius: 18px;
+  }
+
+  .cl-title { font-size: 20px; }
+  .cl-popup { font-size: 13px; padding: 11px 18px; white-space: normal; max-width: 90vw; text-align: center; }
+}

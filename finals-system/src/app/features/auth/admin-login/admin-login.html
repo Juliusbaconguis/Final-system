@@ -1,0 +1,100 @@
+<!-- admin-login.html -->
+<div class="al-wrapper">
+
+  <div class="al-card">
+
+    <!-- Brand -->
+    <div class="al-brand">
+      <span class="al-brand-icon">♻️</span>
+      <div>
+        <div class="al-brand-name">EcoAdmin</div>
+        <div class="al-brand-sub">Waste Management System</div>
+      </div>
+    </div>
+
+    <div class="al-divider"></div>
+
+    <!-- Heading -->
+    <div class="al-head">
+      <h2 class="al-title">Admin Login</h2>
+      <p class="al-subtitle">Authenticate your admin account to continue.</p>
+    </div>
+
+    <!-- Email -->
+    <div class="al-field">
+      <label class="al-label">Email Address</label>
+      <div class="al-input-wrap">
+        <span class="al-input-icon">📧</span>
+        <input
+          class="al-input"
+          [(ngModel)]="email"
+          type="email"
+          placeholder="Enter admin email">
+      </div>
+      <span class="al-error" *ngIf="errorEmail">⚠ Email is required.</span>
+    </div>
+
+    <!-- Password -->
+    <div class="al-field">
+      <label class="al-label">Password</label>
+      <div class="al-input-wrap">
+        <span class="al-input-icon">🔒</span>
+        <input
+          class="al-input"
+          [(ngModel)]="password"
+          type="password"
+          placeholder="Enter your password">
+      </div>
+      <span class="al-error" *ngIf="errorPass">⚠ Password is required.</span>
+    </div>
+
+    <!-- Admin ID -->
+    <div class="al-field">
+      <label class="al-label">Admin ID</label>
+      <div class="al-input-wrap">
+        <span class="al-input-icon">🪪</span>
+        <input
+          class="al-input"
+          [(ngModel)]="adminId"
+          placeholder="Enter your admin ID">
+      </div>
+      <span class="al-error" *ngIf="errorId">⚠ Admin ID is required.</span>
+    </div>
+
+    <!-- Button -->
+    <button class="al-btn" (click)="login()">
+      Authenticate
+    </button>
+
+    <!-- Footer note -->
+    <p class="al-footer-note">
+      🛡️ Restricted access — authorized admins only.
+    </p>
+
+  </div>
+
+</div>
+
+<!-- ======= POPUP MODAL ======= -->
+<div class="al-popup-overlay" *ngIf="showPopup">
+
+  <div
+    class="al-popup-box"
+    [class.al-success-box]="popupType === 'success'"
+    [class.al-error-box]="popupType === 'error'">
+
+    <button class="al-popup-close" (click)="closePopup()">✕</button>
+
+    <div class="al-popup-icon">
+      <span *ngIf="popupType === 'success'">✓</span>
+      <span *ngIf="popupType === 'error'">!</span>
+    </div>
+
+    <h3 class="al-popup-title" *ngIf="popupType === 'success'">Login Successful</h3>
+    <h3 class="al-popup-title" *ngIf="popupType === 'error'">Login Failed</h3>
+
+    <p class="al-popup-msg">{{ popupMessage }}</p>
+
+  </div>
+
+</div>

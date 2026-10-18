@@ -1,0 +1,186 @@
+<div class="dashboard">
+
+  <aside class="sidebar">
+
+    <div>
+      <h1>Home Dashboard</h1>
+      <p class="side-subtitle">Barangay Waste Reporting System</p>
+    </div>
+
+    <nav class="nav-buttons">
+
+      <button (click)="goReport()">
+        <span>📝</span>
+        Report
+      </button>
+
+      <button (click)="goGuide()">
+        <span>♻️</span>
+        Basura Guide
+      </button>
+
+      <button (click)="goSchedule()">
+        <span>📅</span>
+        Schedule
+      </button>
+
+    </nav>
+
+    <button class="learn" (click)="openLearnMore()">
+      Learn More
+    </button>
+
+  </aside>
+
+  <main class="main">
+
+    <div class="topbar">
+
+      <div class="notification" (click)="toggleNotifications()">
+        🔔
+        <span *ngIf="unreadCount > 0">
+          {{ unreadCount }}
+        </span>
+      </div>
+
+      <div class="settings" (click)="toggleProfileMenu()">
+        ⚙️
+      </div>
+
+      
+
+      <div class="notif-box" *ngIf="showNotifications">
+
+        <h3>Notifications</h3>
+
+        <div
+          class="empty"
+          *ngIf="notifications.length === 0">
+          No notifications yet
+        </div>
+
+        <div
+          class="notif-item"
+          *ngFor="let notif of notifications">
+
+          <span *ngIf="notif.type === 'announcement'">📢</span>
+          <span *ngIf="notif.type === 'specific'">📄</span>
+
+          <div class="notif-text">
+
+            <strong>{{ notif.title }}</strong>
+
+            <p>{{ notif.message }}</p>
+
+                  
+
+            <span
+              class="notif-status"
+              *ngIf="notif.type === 'specific' && notif.status"
+              [ngClass]="notif.status.toLowerCase()">
+              {{ notif.status }}
+            </span>
+
+            <small>{{ notif.createdAt }}</small>
+
+          </div>
+
+        </div>
+
+      </div>
+
+      
+
+      <div class="profile-menu" *ngIf="showProfileMenu">
+
+        <div class="profile-head">
+
+          <div class="avatar">
+            <img *ngIf="photoURL" [src]="photoURL">
+            <span *ngIf="!photoURL">👤</span>
+          </div>
+
+          <div class="profile-info">
+            <h3>{{ fullName }}</h3>
+            <p (click)="goProfile()">View Profile</p>
+          </div>
+
+        </div>
+
+        <div class="menu-item" (click)="toggleNotifications()">
+          📢 Announcement
+        </div>
+
+        <div class="menu-item logout" (click)="logout()">
+          🚪 Logout
+        </div>
+
+      </div>
+
+    </div>
+
+    
+
+    <section class="welcome-card">
+
+      <div class="hero-text">
+
+        <h2>Good Day, {{ username }}</h2>
+
+        <h3>Welcome to Barangay Waste Reporting System</h3>
+
+        <p class="description">
+          Report waste issues, check collection schedules, and receive
+          barangay announcements in one simple dashboard.
+        </p>
+
+      </div>
+
+    </section>
+
+  </main>
+
+</div>
+
+
+
+<div class="learn-overlay" *ngIf="showLearnMore">
+
+  <div class="learn-box">
+
+    <button class="close-btn" (click)="closeLearnMore()">×</button>
+
+    <div class="learn-icon">♻️</div>
+
+    <h2>About Our System</h2>
+
+    <p>
+      The Barangay Waste Reporting System helps residents report garbage concerns,
+      check waste collection schedules, and stay updated with official barangay announcements.
+    </p>
+
+    <div class="learn-list">
+
+      <div>
+        <span>📝</span>
+        <strong>Quick Report</strong>
+        <p>Residents can submit waste-related concerns faster and easier.</p>
+      </div>
+
+      <div>
+        <span>🔔</span>
+        <strong>Live Notices</strong>
+        <p>Announcements from admin will appear in the notification bell.</p>
+      </div>
+
+      <div>
+        <span>📅</span>
+        <strong>Schedules</strong>
+        <p>Residents can check garbage collection days and reminders.</p>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>

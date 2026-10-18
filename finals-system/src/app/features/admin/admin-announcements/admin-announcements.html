@@ -1,0 +1,180 @@
+<div class="admin-layout">
+
+  
+
+  <aside class="sidebar">
+
+    <div class="logo-area">
+
+      <h2>Waste Admin</h2>
+
+      <p>Management System</p>
+
+    </div>
+
+    <nav class="nav-links">
+
+      <button
+        class="nav-btn"
+        (click)="goDashboard()">
+
+        🏠 Dashboard
+
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goResidents()">
+
+        👥 Residents
+
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goCollectors()">
+
+        🚛 Collectors
+
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goReports()">
+
+        📄 Reports
+
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goSchedules()">
+
+        📅 Schedule
+
+      </button>
+
+      <button
+        class="nav-btn active">
+
+        📢 Announcements
+
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goProfile()">
+
+        👤 Profile
+
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goSettings()">
+
+        ⚙ Settings
+
+      </button>
+
+    </nav>
+
+  </aside>
+
+  
+
+  <main class="main-content">
+
+    
+
+    <div class="topbar">
+
+      <div>
+
+        <h1>Announcements</h1>
+
+        <p>
+          Send updates and notifications to residents
+        </p>
+
+      </div>
+
+    </div>
+
+    
+
+    <div class="announcement-form">
+
+      <input
+        type="text"
+        placeholder="Announcement title"
+        [(ngModel)]="title">
+
+      <textarea
+        rows="6"
+        placeholder="Write announcement message..."
+        [(ngModel)]="message"></textarea>
+
+      <button
+        class="post-btn"
+        (click)="postAnnouncement()">
+
+        Post Announcement
+
+      </button>
+
+    </div>
+
+   
+
+    <div
+      class="success-box"
+      *ngIf="showSuccess">
+
+      ✅ {{ successMessage }}
+
+    </div>
+
+    
+
+    <div class="announcement-list">
+
+      <div
+        class="announcement-card"
+        *ngFor="let item of announcements">
+
+        <div class="announcement-top">
+
+          <div>
+
+            <h2>
+              {{ item.title }}
+            </h2>
+
+            <span>
+              {{ item.createdAt }}
+            </span>
+
+          </div>
+
+          <button
+            class="delete-btn"
+            (click)="deleteAnnouncement(item.id)">
+
+            Delete
+
+          </button>
+
+        </div>
+
+        <p>
+          {{ item.message }}
+        </p>
+
+      </div>
+
+    </div>
+
+  </main>
+
+</div>

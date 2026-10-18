@@ -1,0 +1,139 @@
+<div class="container">
+
+  <div class="card">
+
+    <h2>User Login</h2>
+
+    <input [(ngModel)]="username"
+           placeholder="Username">
+
+    <div class="error" *ngIf="errorUsername">
+      Required
+    </div>
+
+    <input [(ngModel)]="password"
+           type="password"
+           placeholder="Password">
+
+    <div class="error" *ngIf="errorPassword">
+      Required
+    </div>
+
+    <button type="button" (click)="login()">
+      Login
+    </button>
+
+    <p class="link"
+       (click)="showForgot=true">
+      Forgot Password?
+    </p>
+
+    <p class="link"
+       (click)="goSignup()">
+      Create Account
+    </p>
+
+  </div>
+
+  <div class="modal" *ngIf="showForgot">
+
+    <div class="modal-box">
+
+      <h3>Recover Account</h3>
+
+      <input [(ngModel)]="forgotEmail"
+             placeholder="Enter your Gmail">
+
+      <button type="button"
+              (click)="checkAccount()">
+        Check Account
+      </button>
+
+      <div class="account-card"
+           *ngIf="foundAccount"
+           (click)="sendResetLink()">
+
+        <div class="account-avatar">
+
+          <img *ngIf="foundAccount.photoURL && foundAccount.photoURL.startsWith('data:image')"
+               [src]="foundAccount.photoURL">
+
+          <span *ngIf="!foundAccount.photoURL || !foundAccount.photoURL.startsWith('data:image')">
+            {{ foundAccount.photoURL || '👤' }}
+          </span>
+
+        </div>
+
+        <div class="account-info">
+
+          <h4>
+            {{ foundAccount.fullName }}
+          </h4>
+
+          <p>
+            @{{ foundAccount.username }}
+          </p>
+
+          <small>
+            {{ foundAccount.email }}
+          </small>
+
+        </div>
+
+      </div>
+
+      <p class="hint" *ngIf="foundAccount">
+        Click this account to send password reset link.
+      </p>
+
+      <button type="button"
+              class="cancel"
+              (click)="closeForgot()">
+        Cancel
+      </button>
+
+    </div>
+
+  </div>
+
+  <div class="popup-overlay" *ngIf="showPopup">
+
+    <div class="popup-box"
+         [class.success-box]="type === 'success'"
+         [class.error-box]="type === 'error'">
+
+      <button type="button"
+              class="popup-close"
+              (click)="closePopup()">
+        ×
+      </button>
+
+      <div class="popup-icon">
+
+        <span *ngIf="type === 'success'">
+          ✓
+        </span>
+
+        <span *ngIf="type === 'error'">
+          !
+        </span>
+
+      </div>
+
+      <h3 *ngIf="type === 'success'">
+        Success
+      </h3>
+
+      <h3 *ngIf="type === 'error'">
+        Error
+      </h3>
+
+      <p>
+        {{ message }}
+      </p>
+
+    </div>
+
+  </div>
+
+</div>

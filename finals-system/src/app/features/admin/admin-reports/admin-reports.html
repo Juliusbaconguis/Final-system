@@ -1,0 +1,438 @@
+<div class="ar-layout">
+
+  <!-- ======= SIDEBAR ======= -->
+  <aside class="ar-sidebar">
+    <div class="ar-brand">
+      <span class="ar-brand-icon">♻️</span>
+      <div class="ar-brand-info">
+        <span class="ar-brand-name">EcoAdmin</span>
+        <span class="ar-brand-sub">Waste Management</span>
+      </div>
+    </div>
+    <nav class="ar-nav">
+      <button class="ar-nav-item" (click)="goDashboard()">
+        <span class="ar-nav-ico">🏠</span><span class="ar-nav-label">Dashboard</span>
+      </button>
+      <button class="ar-nav-item" (click)="goToResidents()">
+        <span class="ar-nav-ico">👥</span><span class="ar-nav-label">Residents</span>
+      </button>
+      <button class="ar-nav-item ar-nav-active">
+        <span class="ar-nav-ico">📄</span><span class="ar-nav-label">Reports</span>
+      </button>
+      <button class="ar-nav-item" (click)="goToSchedules()">
+        <span class="ar-nav-ico">📅</span><span class="ar-nav-label">Schedule</span>
+      </button>
+      <button class="ar-nav-item" (click)="goToCollectors()">
+        <span class="ar-nav-ico">🚛</span><span class="ar-nav-label">Collectors</span>
+      </button>
+      <button class="ar-nav-item" (click)="goAnnouncements()">
+        <span class="ar-nav-ico">📢</span><span class="ar-nav-label">Announcements</span>
+      </button>
+      <button class="ar-nav-item" (click)="goProfile()">
+        <span class="ar-nav-ico">👤</span><span class="ar-nav-label">Profile</span>
+      </button>
+      <button class="ar-nav-item" (click)="goSettings()">
+        <span class="ar-nav-ico">⚙️</span><span class="ar-nav-label">Settings</span>
+      </button>
+    </nav>
+  </aside>
+
+  <!-- ======= MAIN ======= -->
+  <main class="ar-main">
+
+    <!-- PAGE HEADER -->
+    <div class="ar-page-header">
+      <div class="ar-page-title-wrap">
+        <div class="ar-live-pill">
+          <span class="ar-live-dot"></span>Live · FIFO Queue
+        </div>
+        <h1 class="ar-page-title">Waste Reports</h1>
+        <p class="ar-page-sub">Review reports · approve or reject · residents auto-notified</p>
+      </div>
+
+      <!-- Stat cards — click to filter -->
+      <div class="ar-stats-row">
+        <div class="ar-stat ar-stat-pending"
+             [class.ar-stat-active]="activeFilter==='pending'"
+             (click)="setFilter('pending')">
+          <span class="ar-stat-num">{{ pendingCount }}</span>
+          <span class="ar-stat-lbl">Pending</span>
+        </div>
+        <div class="ar-stat ar-stat-approved"
+             [class.ar-stat-active]="activeFilter==='approved'"
+             (click)="setFilter('approved')">
+          <span class="ar-stat-num">{{ approvedCount }}</span>
+          <span class="ar-stat-lbl">Approved</span>
+        </div>
+        <div class="ar-stat ar-stat-assigned"
+             [class.ar-stat-active]="activeFilter==='assigned'"
+             (click)="setFilter('assigned')">
+          <span class="ar-stat-num">{{ assignedCount }}</span>
+          <span class="ar-stat-lbl">Assigned</span>
+        </div>
+        <div class="ar-stat ar-stat-done"
+             [class.ar-stat-active]="activeFilter==='completed'"
+             (click)="setFilter('completed')">
+          <span class="ar-stat-num">{{ completedCount }}</span>
+          <span class="ar-stat-lbl">Completed</span>
+        </div>
+        <div class="ar-stat ar-stat-reject"
+             [class.ar-stat-active]="activeFilter==='rejected'"
+             (click)="setFilter('rejected')">
+          <span class="ar-stat-num">{{ rejectedCount }}</span>
+          <span class="ar-stat-lbl">Rejected</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- FILTER TABS -->
+    <div class="ar-filter-bar" *ngIf="!loading">
+      <div class="ar-filter-tabs">
+        <button class="ar-ftab" [class.ar-ftab-active]="activeFilter==='all'" (click)="setFilter('all')">
+          All <span class="ar-ftab-count">{{ reports.length }}</span>
+        </button>
+        <button class="ar-ftab" [class.ar-ftab-active]="activeFilter==='pending'" (click)="setFilter('pending')">
+          Pending <span class="ar-ftab-count ar-ftab-pending">{{ pendingCount }}</span>
+        </button>
+        <button class="ar-ftab" [class.ar-ftab-active]="activeFilter==='approved'" (click)="setFilter('approved')">
+          Approved <span class="ar-ftab-count ar-ftab-approved">{{ approvedCount }}</span>
+        </button>
+        <button class="ar-ftab" [class.ar-ftab-active]="activeFilter==='assigned'" (click)="setFilter('assigned')">
+          Assigned <span class="ar-ftab-count ar-ftab-assigned">{{ assignedCount }}</span>
+        </button>
+        <button class="ar-ftab" [class.ar-ftab-active]="activeFilter==='completed'" (click)="setFilter('completed')">
+          Completed <span class="ar-ftab-count ar-ftab-done">{{ completedCount }}</span>
+        </button>
+        <button class="ar-ftab" [class.ar-ftab-active]="activeFilter==='rejected'" (click)="setFilter('rejected')">
+          Rejected <span class="ar-ftab-count ar-ftab-reject">{{ rejectedCount }}</span>
+        </button>
+      </div>
+      <span class="ar-filter-hint" *ngIf="activeFilter !== 'all'">
+        {{ filteredReports.length }} of {{ reports.length }} records
+      </span>
+    </div>
+
+    <!-- LOADING -->
+    <div class="ar-loading" *ngIf="loading">
+      <div class="ar-spinner"></div>
+      <span>Loading reports...</span>
+    </div>
+
+    <!-- EMPTY — no reports -->
+    <div class="ar-empty" *ngIf="!loading && reports.length === 0">
+      <div class="ar-empty-icon">📭</div>
+      <p class="ar-empty-title">No Reports Yet</p>
+      <p class="ar-empty-sub">Resident reports will appear here in real-time.</p>
+    </div>
+
+    <!-- EMPTY — filter no match -->
+    <div class="ar-empty" *ngIf="!loading && reports.length > 0 && filteredReports.length === 0">
+      <div class="ar-empty-icon">🔍</div>
+      <p class="ar-empty-title">No {{ activeFilter | titlecase }} Reports</p>
+      <p class="ar-empty-sub">No reports match this filter right now.</p>
+      <button class="ar-btn-reset" (click)="setFilter('all')">View All Reports</button>
+    </div>
+
+    <!-- TABLE -->
+    <div class="ar-table-card" *ngIf="!loading && filteredReports.length > 0">
+
+      <div class="ar-table-header">
+        <span class="ar-table-title">
+          {{ activeFilter === 'all' ? 'All Reports' : (activeFilter | titlecase) + ' Reports' }}
+        </span>
+        <span class="ar-table-count">
+          {{ filteredReports.length }} {{ filteredReports.length === 1 ? 'record' : 'records' }}
+        </span>
+      </div>
+
+      <div class="ar-table-wrap">
+        <table class="ar-table">
+          <thead>
+            <tr>
+              <th>Resident</th>
+              <th>Zone</th>
+              <th>Type</th>
+              <th>Description</th>
+              <th>Submitted</th>
+              <th>Collector</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="ar-row"
+                *ngFor="let report of filteredReports; trackBy: trackById"
+                (click)="viewReport(report)">
+
+              <td class="ar-td-name">
+                <div class="ar-name-cell">
+                  <div class="ar-avatar">
+                    {{ (report.residentName || '?').charAt(0) | uppercase }}
+                  </div>
+                  <span>{{ report.residentName || '—' }}</span>
+                </div>
+              </td>
+
+              <td><span class="ar-zone-tag">{{ report.zone || '—' }}</span></td>
+
+              <td class="ar-td-type">{{ report.reportType || '—' }}</td>
+
+              <td>
+                <span class="ar-desc-clip" [title]="report.description">
+                  {{ report.description || '—' }}
+                </span>
+              </td>
+
+              <td class="ar-td-date">{{ formatDate(report.createdAt) }}</td>
+
+              <td class="ar-td-muted">{{ report.assignedCollector || '—' }}</td>
+
+              <td>
+                <span class="ar-badge" [ngClass]="getStatusClass(report.status)">
+                  {{ report.status || '—' }}
+                </span>
+              </td>
+
+              <!-- Actions: ONLY approve and reject — no assign button -->
+              <td class="ar-td-actions" (click)="$event.stopPropagation()">
+
+                <button class="ar-btn-view"
+                        title="View Details"
+                        (click)="viewReport(report)">
+                  👁 View
+                </button>
+
+                <!-- Approve: only for Pending reports -->
+                <button class="ar-btn-approve"
+                        *ngIf="report.status === 'Pending'"
+                        [disabled]="isProcessing"
+                        title="Approve Report"
+                        (click)="approveReport(report)">
+                  ✅
+                </button>
+
+                <!-- Reject: only for Pending reports -->
+                <button class="ar-btn-reject"
+                        *ngIf="report.status === 'Pending'"
+                        [disabled]="isProcessing"
+                        title="Reject Report"
+                        (click)="rejectReport(report)">
+                  ❌
+                </button>
+
+              </td>
+
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ======= REPORT DETAIL MODAL ======= -->
+<div class="ar-overlay"
+     *ngIf="showReportModal && selectedReport"
+     (click)="closeReportModal()">
+
+  <div class="ar-modal" (click)="$event.stopPropagation()">
+
+    <div class="ar-modal-header">
+      <div class="ar-modal-id-row">
+        <div class="ar-modal-avatar">
+          {{ (selectedReport.residentName || '?').charAt(0) | uppercase }}
+        </div>
+        <div class="ar-modal-name-wrap">
+          <h2 class="ar-modal-title">{{ selectedReport.residentName || 'Unknown Resident' }}</h2>
+          <p class="ar-modal-sub">{{ selectedReport.reportType || 'Waste Report' }}</p>
+        </div>
+      </div>
+      <div class="ar-modal-header-right">
+        <span class="ar-badge" [ngClass]="getStatusClass(selectedReport.status)">
+          {{ selectedReport.status }}
+        </span>
+        <button class="ar-modal-close" (click)="closeReportModal()">✕</button>
+      </div>
+    </div>
+
+    <div class="ar-modal-body">
+
+      <!-- Resident Info -->
+      <div class="ar-modal-section">
+        <p class="ar-section-label">Resident Information</p>
+        <div class="ar-info-grid">
+          <div class="ar-info-field">
+            <label>Full Name</label>
+            <span>{{ selectedReport.residentName || '—' }}</span>
+          </div>
+          <div class="ar-info-field">
+            <label>Zone</label>
+            <span>{{ selectedReport.zone || '—' }}</span>
+          </div>
+          <div class="ar-info-field">
+            <label>Date Submitted</label>
+            <span>{{ formatDate(selectedReport.createdAt) }}</span>
+          </div>
+          <div class="ar-info-field">
+            <label>Current Status</label>
+            <span class="ar-badge" [ngClass]="getStatusClass(selectedReport.status)">
+              {{ selectedReport.status }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Report Details -->
+      <div class="ar-modal-section">
+        <p class="ar-section-label">Report Details</p>
+        <div class="ar-info-grid">
+          <div class="ar-info-field ar-info-full">
+            <label>Report Type</label>
+            <span>{{ selectedReport.reportType || '—' }}</span>
+          </div>
+          <div class="ar-info-field ar-info-full">
+            <label>Description</label>
+            <span class="ar-desc-value">{{ selectedReport.description || '—' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Assignment Info — shown if a collector is assigned -->
+      <div class="ar-modal-section" *ngIf="selectedReport.assignedCollector">
+        <p class="ar-section-label">Collector Assignment</p>
+        <div class="ar-info-grid">
+          <div class="ar-info-field">
+            <label>Assigned Collector</label>
+            <span>{{ selectedReport.assignedCollector }}</span>
+          </div>
+          <div class="ar-info-field" *ngIf="selectedReport.collectorEmail">
+            <label>Collector Email</label>
+            <span>{{ selectedReport.collectorEmail }}</span>
+          </div>
+          <div class="ar-info-field" *ngIf="selectedReport.assignedDate">
+            <label>Assigned Date</label>
+            <span>{{ formatDate(selectedReport.assignedDate) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Proof Photo -->
+      <div class="ar-modal-section" *ngIf="selectedReport.proofImage">
+        <p class="ar-section-label">Proof Photo</p>
+        <div class="ar-proof-box" (click)="openImagePreview()">
+          <img [src]="selectedReport.proofImage" alt="Proof" class="ar-proof-img" />
+          <div class="ar-proof-hover"><span>🔍 Click to enlarge</span></div>
+        </div>
+      </div>
+
+      <div class="ar-modal-section" *ngIf="!selectedReport.proofImage">
+        <p class="ar-section-label">Proof Photo</p>
+        <div class="ar-no-proof">📷 No proof image was submitted.</div>
+      </div>
+
+    </div>
+
+    <!-- FOOTER: Pending only — approve or reject -->
+    <div class="ar-modal-footer"
+         *ngIf="selectedReport.status === 'Pending'">
+      <p class="ar-modal-footer-hint">
+        🔔 Resident will be automatically notified after action.
+      </p>
+      <div class="ar-modal-footer-actions">
+        <button class="ar-modal-btn ar-modal-reject"
+                [disabled]="isProcessing"
+                (click)="rejectReport(selectedReport)">
+          <ng-container *ngIf="!isProcessing">❌ Reject</ng-container>
+          <ng-container *ngIf="isProcessing">
+            <span class="ar-inline-spinner"></span> Processing...
+          </ng-container>
+        </button>
+        <button class="ar-modal-btn ar-modal-approve"
+                [disabled]="isProcessing"
+                (click)="approveReport(selectedReport)">
+          <ng-container *ngIf="!isProcessing">✅ Approve Report</ng-container>
+          <ng-container *ngIf="isProcessing">
+            <span class="ar-inline-spinner ar-inline-spinner-white"></span> Processing...
+          </ng-container>
+        </button>
+      </div>
+    </div>
+
+    <!-- FOOTER: Approved — awaiting collector assignment -->
+    <div class="ar-modal-actioned ar-actioned-approved"
+         *ngIf="selectedReport.status === 'Approved'">
+      <span class="ar-actioned-icon">✅</span>
+      <div>
+        <p class="ar-actioned-title">Report Approved</p>
+        <p class="ar-actioned-sub">
+          Resident was notified. Go to <strong>Collectors</strong> page to assign a collector.
+        </p>
+      </div>
+    </div>
+
+    <!-- FOOTER: Assigned — collector is working on it -->
+    <div class="ar-modal-actioned ar-actioned-assigned"
+         *ngIf="selectedReport.status === 'Assigned'">
+      <span class="ar-actioned-icon">🚛</span>
+      <div>
+        <p class="ar-actioned-title">Collector Assigned</p>
+        <p class="ar-actioned-sub">
+          Assigned to <strong>{{ selectedReport.assignedCollector || 'collector' }}</strong>.
+          Awaiting completion.
+        </p>
+      </div>
+    </div>
+
+    <!-- FOOTER: Completed -->
+    <div class="ar-modal-actioned ar-actioned-done"
+         *ngIf="selectedReport.status === 'Completed'">
+      <span class="ar-actioned-icon">🏁</span>
+      <div>
+        <p class="ar-actioned-title">Report Completed</p>
+        <p class="ar-actioned-sub">Collector finished the task. Resident was notified.</p>
+      </div>
+    </div>
+
+    <!-- FOOTER: Rejected -->
+    <div class="ar-modal-actioned ar-actioned-rejected"
+         *ngIf="selectedReport.status === 'Rejected'">
+      <span class="ar-actioned-icon">❌</span>
+      <div>
+        <p class="ar-actioned-title">Report Rejected</p>
+        <p class="ar-actioned-sub">Resident was automatically notified.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ======= IMAGE LIGHTBOX ======= -->
+<div class="ar-img-overlay"
+     *ngIf="showImagePreview && selectedReport?.proofImage"
+     (click)="closeImagePreview()">
+  <div class="ar-img-wrap" (click)="$event.stopPropagation()">
+    <button class="ar-img-close" (click)="closeImagePreview()">✕</button>
+    <img [src]="selectedReport?.proofImage" alt="Full Proof" class="ar-img-full" />
+  </div>
+</div>
+
+<!-- ======= TOAST STACK ======= -->
+<div class="ar-toast-container">
+  <div class="ar-toast"
+       *ngFor="let toast of toasts"
+       [ngClass]="{
+         'ar-toast-success': toast.type === 'success',
+         'ar-toast-error':   toast.type === 'error',
+         'ar-toast-info':    toast.type === 'info'
+       }">
+    <div class="ar-toast-icon">
+      {{ toast.type === 'success' ? '✅' : toast.type === 'error' ? '❌' : 'ℹ️' }}
+    </div>
+    <div class="ar-toast-body">
+      <p class="ar-toast-title">{{ toast.title }}</p>
+      <p class="ar-toast-msg">{{ toast.message }}</p>
+    </div>
+    <button class="ar-toast-close" (click)="dismissToast(toast.id)">✕</button>
+  </div>
+</div>

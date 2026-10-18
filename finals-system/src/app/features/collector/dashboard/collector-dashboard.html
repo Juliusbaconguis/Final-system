@@ -1,0 +1,288 @@
+<div class="cd-layout" (click)="closeAll()">
+
+  
+  <aside class="cd-sidebar">
+
+    <div class="cd-brand">
+      <div class="cd-brand-icon">♻️</div>
+      <div class="cd-brand-info">
+        <span class="cd-brand-name">EcoCollect</span>
+        <span class="cd-brand-sub">Collector Portal</span>
+      </div>
+    </div>
+
+    <nav class="cd-nav">
+      <button class="cd-nav-item cd-nav-active">
+        <span class="cd-nav-ico">🏠</span>
+        <span class="cd-nav-label">Dashboard</span>
+      </button>
+      <button class="cd-nav-item" (click)="goTasks()">
+        <span class="cd-nav-ico">📋</span>
+        <span class="cd-nav-label">My Tasks</span>
+        <!-- Live badge — same number as pendingTasks stat card -->
+        <span class="cd-nav-badge" *ngIf="pendingTasks > 0">{{ pendingTasks }}</span>
+      </button>
+    </nav>
+
+    <div class="cd-sidebar-bottom">
+      <div class="cd-collector-card">
+        <div class="cd-collector-avatar">
+          <img *ngIf="photoURL" [src]="photoURL" alt="Photo" class="cd-avatar-img">
+          <span *ngIf="!photoURL">{{ (fullname || 'C').charAt(0).toUpperCase() }}</span>
+        </div>
+        <div class="cd-collector-info">
+          <span class="cd-collector-name">{{ fullname || 'Collector' }}</span>
+          <span class="cd-collector-zone">{{ zone || 'No zone assigned' }}</span>
+        </div>
+      </div>
+      <button class="cd-logout-btn" (click)="logout()">
+        <span>🚪</span><span>Logout</span>
+      </button>
+    </div>
+
+  </aside>
+
+  
+  <main class="cd-main">
+
+    
+    <div class="cd-topbar">
+
+      <div class="cd-topbar-left">
+        <div class="cd-live-pill">
+          <span class="cd-live-dot"></span>Live
+        </div>
+        <div>
+          <h1 class="cd-page-title">Dashboard</h1>
+          <p class="cd-page-sub">Welcome back, {{ fullname || 'Collector' }}</p>
+        </div>
+      </div>
+
+      <div class="cd-topbar-right">
+
+        
+        <button
+          class="cd-icon-btn"
+          (click)="toggleNotifPanel(); $event.stopPropagation()"
+          title="Notifications">
+          <span>🔔</span>
+          <span class="cd-notif-badge" *ngIf="unreadCount > 0">{{ unreadCount }}</span>
+        </button>
+
+       
+        <button
+          class="cd-icon-btn cd-profile-btn"
+          (click)="toggleProfileMenu(); $event.stopPropagation()">
+          <div class="cd-topbar-avatar">
+            <img *ngIf="photoURL" [src]="photoURL" alt="Photo" class="cd-avatar-img">
+            <span *ngIf="!photoURL">{{ (fullname || 'C').charAt(0).toUpperCase() }}</span>
+          </div>
+        </button>
+
+        
+        <div
+          class="cd-profile-drop"
+          *ngIf="showProfileMenu"
+          (click)="$event.stopPropagation()">
+          <div class="cd-drop-header">
+            <div class="cd-drop-avatar">
+              <img *ngIf="photoURL" [src]="photoURL" alt="Photo" class="cd-avatar-img">
+              <span *ngIf="!photoURL">{{ (fullname || 'C').charAt(0).toUpperCase() }}</span>
+            </div>
+            <div>
+              <div class="cd-drop-name">{{ fullname }}</div>
+              <div class="cd-drop-email">{{ email }}</div>
+            </div>
+          </div>
+          <div class="cd-drop-divider"></div>
+          <button class="cd-drop-item" (click)="goTasks(); closeAll()">
+            <span>📋</span> My Tasks
+          </button>
+          <button class="cd-drop-item cd-drop-logout" (click)="logout()">
+            <span>🚪</span> Logout
+          </button>
+        </div>
+
+        
+        <div
+          class="cd-notif-drop"
+          *ngIf="showNotifPanel"
+          (click)="$event.stopPropagation()">
+
+          <div class="cd-notif-drop-header">
+            <span class="cd-drop-title">Notifications</span>
+            <button
+              class="cd-mark-all-btn"
+              *ngIf="unreadCount > 0"
+              (click)="markAllRead()">
+              Mark all read
+            </button>
+          </div>
+
+          <div class="cd-notif-empty" *ngIf="notifications.length === 0">
+            <span>🔔</span>
+            <p>No notifications yet</p>
+          </div>
+
+          <div
+            class="cd-notif-item"
+            *ngFor="let n of notifications"
+            [class.cd-notif-unread]="!n.read"
+            (click)="markAsRead(n)">
+            <span class="cd-notif-dot"
+                  [class.cd-notif-dot-unread]="!n.read"
+                  [class.cd-notif-dot-read]="n.read">
+            </span>
+            <div class="cd-notif-content">
+              <div class="cd-notif-title">{{ n.title }}</div>
+              <div class="cd-notif-msg">{{ n.message }}</div>
+              <div class="cd-notif-time">{{ formatDate(n.createdAt) }}</div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+    
+    <div class="cd-loading" *ngIf="loading">
+      <div class="cd-spinner"></div>
+      <span>Loading your dashboard...</span>
+    </div>
+
+    <ng-container *ngIf="!loading">
+
+      
+      <div class="cd-stats-grid">
+
+        <div class="cd-stat-card cd-stat-total" (click)="goTasks()" title="View all tasks">
+          <div class="cd-stat-ico">📋</div>
+          <div class="cd-stat-info">
+            <span class="cd-stat-num">{{ totalTasks }}</span>
+            <span class="cd-stat-lbl">Total Tasks</span>
+          </div>
+        </div>
+
+        <div class="cd-stat-card cd-stat-pending" (click)="goTasks()" title="View pending tasks">
+          <div class="cd-stat-ico">⏳</div>
+          <div class="cd-stat-info">
+            <span class="cd-stat-num">{{ pendingTasks }}</span>
+            <span class="cd-stat-lbl">Pending</span>
+          </div>
+        </div>
+
+        <div class="cd-stat-card cd-stat-done" (click)="goTasks()" title="View completed tasks">
+          <div class="cd-stat-ico">✅</div>
+          <div class="cd-stat-info">
+            <span class="cd-stat-num">{{ doneTasks }}</span>
+            <span class="cd-stat-lbl">Completed</span>
+          </div>
+        </div>
+
+        <div class="cd-stat-card cd-stat-rejected" (click)="goTasks()" title="View rejected tasks">
+          <div class="cd-stat-ico">❌</div>
+          <div class="cd-stat-info">
+            <span class="cd-stat-num">{{ rejectedTasks }}</span>
+            <span class="cd-stat-lbl">Rejected</span>
+          </div>
+        </div>
+
+      </div>
+
+      
+      <div class="cd-section">
+
+        <div class="cd-section-header">
+          <div>
+            <h2 class="cd-section-title">Recent Tasks</h2>
+            <p class="cd-section-sub">Your 5 most recent assigned tasks</p>
+          </div>
+          <button class="cd-view-all-btn" (click)="goTasks()">
+            View All {{ totalTasks > 0 ? '(' + totalTasks + ')' : '' }} →
+          </button>
+        </div>
+
+        <div class="cd-empty-tasks" *ngIf="recentTasks.length === 0">
+          <div class="cd-empty-ico">📭</div>
+          <p class="cd-empty-title">No tasks assigned yet</p>
+          <p class="cd-empty-sub">The admin will assign tasks to you soon.</p>
+        </div>
+
+        <div class="cd-tasks-list" *ngIf="recentTasks.length > 0">
+          <div
+            class="cd-task-row"
+            *ngFor="let task of recentTasks"
+            (click)="goTasks()">
+
+            <div class="cd-task-ico">{{ getReportIcon(task.reportType) }}</div>
+
+            <div class="cd-task-info">
+              <div class="cd-task-type">{{ task.reportType || '—' }}</div>
+              <div class="cd-task-meta">
+                <span>{{ task.residentName || '—' }}</span>
+                <span class="cd-task-dot">·</span>
+                <span>{{ task.zone || '—' }}</span>
+                <span class="cd-task-dot">·</span>
+                <span>{{ formatDate(task.createdAt) }}</span>
+              </div>
+            </div>
+
+            <span class="cd-badge" [ngClass]="getStatusClass(task.status)">
+              {{ task.status || '—' }}
+            </span>
+
+          </div>
+        </div>
+
+      </div>
+
+      
+      <div class="cd-section">
+        <div class="cd-info-card">
+          <div class="cd-info-header">
+            <span class="cd-info-title">My Information</span>
+          </div>
+          <div class="cd-info-grid">
+            <div class="cd-info-field">
+              <label>Full Name</label>
+              <span>{{ fullname || '—' }}</span>
+            </div>
+            <div class="cd-info-field">
+              <label>Email</label>
+              <span>{{ email || '—' }}</span>
+            </div>
+            <div class="cd-info-field">
+              <label>Assigned Zone</label>
+              <span>{{ zone || '—' }}</span>
+            </div>
+            <div class="cd-info-field">
+              <label>Role</label>
+              <span><span class="cd-role-badge">{{ role }}</span></span>
+            </div>
+            <div class="cd-info-field">
+              <label>Task Summary</label>
+              <span>
+                {{ totalTasks }} total ·
+                {{ pendingTasks }} pending ·
+                {{ doneTasks }} done
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </ng-container>
+
+  </main>
+</div>
+
+
+<div
+  class="cd-toast"
+  [class.cd-toast-success]="toastType === 'success'"
+  [class.cd-toast-error]="toastType === 'error'"
+  *ngIf="showToast">
+  <span class="cd-toast-ico">{{ toastType === 'success' ? '✓' : '!' }}</span>
+  <span>{{ toastMsg }}</span>
+</div>

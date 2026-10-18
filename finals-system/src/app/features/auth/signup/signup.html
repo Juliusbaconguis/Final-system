@@ -1,0 +1,111 @@
+<div class="wrapper">
+
+  <div class="left">
+    <h1>Create Resident Account</h1>
+  </div>
+
+  <div class="right">
+
+    <div class="box">
+
+      <h2>Signup</h2>
+
+      <input [(ngModel)]="fullName"
+             placeholder="Full Name">
+
+      <div class="error"
+           *ngIf="error && !fullName">
+
+        Required
+
+      </div>
+
+      <input [(ngModel)]="email"
+             placeholder="Email">
+
+      <div class="error"
+           *ngIf="error && !email">
+
+        Required
+
+      </div>
+
+      <input [(ngModel)]="username"
+             placeholder="Username">
+
+      <div class="error"
+           *ngIf="error && !username">
+
+        Required
+
+      </div>
+
+      <input [(ngModel)]="password"
+             type="password"
+             placeholder="Password">
+
+      <div class="error"
+           *ngIf="error && !password">
+
+        Required
+
+      </div>
+
+      <select [(ngModel)]="zone">
+
+        <option value="">
+          Select Zone
+        </option>
+
+        <option>Zone 1</option>
+        <option>Zone 2</option>
+        <option>Zone 3</option>
+        <option>Zone 4</option>
+        <option>Zone 5</option>
+        <option>Zone 6</option>
+
+      </select>
+
+      <div class="error"
+           *ngIf="error && !zone">
+
+        Required
+
+      </div>
+
+      <select [(ngModel)]="gender">
+
+        <option value="">
+          Gender
+        </option>
+
+        <option>Male</option>
+        <option>Female</option>
+
+      </select>
+
+      <div class="error"
+           *ngIf="error && !gender">
+
+        Required
+
+      </div>
+
+      <button (click)="signup()">
+
+        Create Account
+
+      </button>
+
+      <p class="link"
+         (click)="goLogin()">
+
+        Back to Login
+
+      </p>
+
+    </div>
+
+  </div>
+
+</div>

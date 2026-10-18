@@ -1,0 +1,489 @@
+<!-- admin-settings.html -->
+<div class="as-layout" *ngIf="!loading">
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="as-sidebar">
+    <div class="as-brand">
+      <span class="as-brand-icon">♻️</span>
+      <div class="as-brand-info">
+        <span class="as-brand-name">EcoAdmin</span>
+        <span class="as-brand-sub">Waste Management</span>
+      </div>
+    </div>
+    <nav class="as-nav">
+      <button class="as-nav-item" (click)="goTo('/admin-dashboard')">
+        <span class="as-nav-ico">🏠</span><span class="as-nav-label">Dashboard</span>
+      </button>
+      <button class="as-nav-item" (click)="goTo('/admin-residents')">
+        <span class="as-nav-ico">👥</span><span class="as-nav-label">Residents</span>
+      </button>
+      <button class="as-nav-item" (click)="goTo('/admin-reports')">
+        <span class="as-nav-ico">📄</span><span class="as-nav-label">Reports</span>
+      </button>
+      <button class="as-nav-item" (click)="goTo('/admin-schedule')">
+        <span class="as-nav-ico">📅</span><span class="as-nav-label">Schedule</span>
+      </button>
+      <button class="as-nav-item" (click)="goTo('/admin-collectors')">
+        <span class="as-nav-ico">🚛</span><span class="as-nav-label">Collectors</span>
+      </button>
+      <button class="as-nav-item" (click)="goTo('/admin-announcements')">
+        <span class="as-nav-ico">📢</span><span class="as-nav-label">Announcements</span>
+      </button>
+      <button class="as-nav-item" (click)="goTo('/admin-profile')">
+        <span class="as-nav-ico">👤</span><span class="as-nav-label">Profile</span>
+      </button>
+      <button class="as-nav-item as-nav-active">
+        <span class="as-nav-ico">⚙️</span><span class="as-nav-label">Settings</span>
+      </button>
+    </nav>
+    <button class="as-logout" (click)="logout()">
+      <span>🚪</span><span>Logout</span>
+    </button>
+  </aside>
+
+  <!-- ===== MAIN ===== -->
+  <main class="as-main">
+
+    <!-- Page Head -->
+    <div class="as-page-head">
+      <div>
+        <h1 class="as-page-title">Settings</h1>
+        <p class="as-page-sub">Manage your account, security, and system preferences.</p>
+      </div>
+      <div class="as-admin-chip">
+        <div class="as-admin-av">{{ getInitials() }}</div>
+        <div>
+          <div class="as-admin-name">{{ profile.fullName || profile.username || 'Admin' }}</div>
+          <div class="as-admin-role">{{ profile.role | titlecase }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Body -->
+    <div class="as-body">
+
+      <!-- Left: Section Tabs -->
+      <aside class="as-tabs">
+        <button
+          class="as-tab"
+          *ngFor="let s of sections"
+          [class.as-tab-active]="activeSection === s.id"
+          (click)="setSection(s.id)">
+          <span class="as-tab-ico">{{ s.icon }}</span>
+          <span class="as-tab-label">{{ s.label }}</span>
+          <span class="as-tab-arrow" *ngIf="activeSection === s.id">›</span>
+        </button>
+      </aside>
+
+      <!-- Right: Section Content -->
+      <div class="as-content">
+
+        <!-- ===== PROFILE ===== -->
+        <div class="as-section" *ngIf="activeSection === 'profile'">
+          <div class="as-section-head">
+            <h2>Profile Information</h2>
+            <p>Update your display name, username, and contact number.</p>
+          </div>
+
+          <div class="as-card">
+
+            <!-- Avatar Row -->
+            <div class="as-avatar-row">
+              <div class="as-avatar-circle">{{ getInitials() }}</div>
+              <div class="as-avatar-info">
+                <div class="as-avatar-name">{{ profile.fullName || 'Admin' }}</div>
+                <div class="as-avatar-email">{{ profile.email }}</div>
+                <div class="as-avatar-badge">{{ profile.role | titlecase }}</div>
+              </div>
+            </div>
+
+            <div class="as-divider"></div>
+
+            <!-- Form -->
+            <div class="as-form-grid">
+              <div class="as-field">
+                <label>Full Name <span class="as-required">*</span></label>
+                <input
+                  type="text"
+                  [(ngModel)]="editProfile.fullName"
+                  class="as-input"
+                  placeholder="Enter full name">
+              </div>
+
+              <div class="as-field">
+                <label>Username</label>
+                <input
+                  type="text"
+                  [(ngModel)]="editProfile.username"
+                  class="as-input"
+                  placeholder="Enter username">
+              </div>
+
+              <div class="as-field">
+                <label>Phone Number</label>
+                <input
+                  type="tel"
+                  [(ngModel)]="editProfile.phone"
+                  class="as-input"
+                  placeholder="e.g. 09XX XXX XXXX">
+              </div>
+
+              <div class="as-field">
+                <label>Zone</label>
+                <input
+                  type="text"
+                  [value]="profile.zone || 'N/A'"
+                  class="as-input as-input-readonly"
+                  readonly>
+                <span class="as-field-hint">Zone is assigned by the system.</span>
+              </div>
+
+              <div class="as-field as-field-full">
+                <label>Email Address</label>
+                <input
+                  type="email"
+                  [value]="profile.email"
+                  class="as-input as-input-readonly"
+                  readonly>
+                <span class="as-field-hint">To change your email, go to Account &amp; Email.</span>
+              </div>
+            </div>
+
+            <div class="as-form-actions">
+              <button class="as-btn-primary" (click)="saveProfile()" [disabled]="savingProfile">
+                <span *ngIf="!savingProfile">Save Changes</span>
+                <span *ngIf="savingProfile" class="as-btn-loading">
+                  <span class="as-spinner"></span> Saving...
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== ACCOUNT & EMAIL ===== -->
+        <div class="as-section" *ngIf="activeSection === 'account'">
+          <div class="as-section-head">
+            <h2>Account &amp; Email</h2>
+            <p>Update your login email address. You will need to re-authenticate.</p>
+          </div>
+
+          <div class="as-card">
+            <div class="as-info-banner">
+              <span class="as-info-icon">🔐</span>
+              <div>
+                <div class="as-info-title">Re-authentication Required</div>
+                <div class="as-info-text">Changing your email requires your current password for security verification.</div>
+              </div>
+            </div>
+
+            <div class="as-divider"></div>
+
+            <div class="as-current-email-row">
+              <span class="as-current-email-label">Current Email</span>
+              <span class="as-current-email-val">{{ profile.email }}</span>
+            </div>
+
+            <div class="as-form-grid">
+              <div class="as-field as-field-full">
+                <label>New Email Address <span class="as-required">*</span></label>
+                <input
+                  type="email"
+                  [(ngModel)]="newEmail"
+                  class="as-input"
+                  placeholder="Enter new email address">
+              </div>
+
+              <div class="as-field as-field-full">
+                <label>Current Password <span class="as-required">*</span></label>
+                <input
+                  type="password"
+                  [(ngModel)]="currentPassForEmail"
+                  class="as-input"
+                  placeholder="Enter your current password">
+              </div>
+            </div>
+
+            <div class="as-form-actions">
+              <button class="as-btn-primary" (click)="updateEmail()" [disabled]="savingEmail">
+                <span *ngIf="!savingEmail">Update Email</span>
+                <span *ngIf="savingEmail" class="as-btn-loading">
+                  <span class="as-spinner"></span> Updating...
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== PASSWORD ===== -->
+        <div class="as-section" *ngIf="activeSection === 'password'">
+          <div class="as-section-head">
+            <h2>Change Password</h2>
+            <p>Use a strong password with a mix of letters, numbers, and symbols.</p>
+          </div>
+
+          <div class="as-card">
+
+            <div class="as-form-grid">
+
+              <!-- Current Password -->
+              <div class="as-field as-field-full">
+                <label>Current Password <span class="as-required">*</span></label>
+                <div class="as-input-wrap">
+                  <input
+                    [type]="showCurrentPass ? 'text' : 'password'"
+                    [(ngModel)]="currentPassword"
+                    class="as-input as-input-pass"
+                    placeholder="Enter current password">
+                  <button class="as-eye-btn" (click)="showCurrentPass = !showCurrentPass" type="button">
+                    {{ showCurrentPass ? '🙈' : '👁' }}
+                  </button>
+                </div>
+              </div>
+
+              <!-- New Password -->
+              <div class="as-field as-field-full">
+                <label>New Password <span class="as-required">*</span></label>
+                <div class="as-input-wrap">
+                  <input
+                    [type]="showNewPass ? 'text' : 'password'"
+                    [(ngModel)]="newPassword"
+                    class="as-input as-input-pass"
+                    placeholder="Min. 8 characters">
+                  <button class="as-eye-btn" (click)="showNewPass = !showNewPass" type="button">
+                    {{ showNewPass ? '🙈' : '👁' }}
+                  </button>
+                </div>
+
+                <!-- Strength Meter -->
+                <div class="as-strength" *ngIf="newPassword">
+                  <div class="as-strength-bars">
+                    <div class="as-strength-bar"
+                      [style.background]="getPasswordStrength().level >= 1 ? getPasswordStrength().color : '#e2e8f0'"></div>
+                    <div class="as-strength-bar"
+                      [style.background]="getPasswordStrength().level >= 2 ? getPasswordStrength().color : '#e2e8f0'"></div>
+                    <div class="as-strength-bar"
+                      [style.background]="getPasswordStrength().level >= 3 ? getPasswordStrength().color : '#e2e8f0'"></div>
+                  </div>
+                  <span class="as-strength-label" [style.color]="getPasswordStrength().color">
+                    {{ getPasswordStrength().label }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Confirm Password -->
+              <div class="as-field as-field-full">
+                <label>Confirm New Password <span class="as-required">*</span></label>
+                <div class="as-input-wrap">
+                  <input
+                    [type]="showConfirmPass ? 'text' : 'password'"
+                    [(ngModel)]="confirmPassword"
+                    class="as-input as-input-pass"
+                    [class.as-input-error]="confirmPassword && confirmPassword !== newPassword"
+                    [class.as-input-ok]="confirmPassword && confirmPassword === newPassword"
+                    placeholder="Re-enter new password">
+                  <button class="as-eye-btn" (click)="showConfirmPass = !showConfirmPass" type="button">
+                    {{ showConfirmPass ? '🙈' : '👁' }}
+                  </button>
+                </div>
+                <span class="as-field-error" *ngIf="confirmPassword && confirmPassword !== newPassword">
+                  ❌ Passwords do not match
+                </span>
+                <span class="as-field-ok" *ngIf="confirmPassword && confirmPassword === newPassword">
+                  ✅ Passwords match
+                </span>
+              </div>
+
+            </div>
+
+            <!-- Password Requirements -->
+            <div class="as-requirements">
+              <div class="as-req-title">Password Requirements</div>
+              <div class="as-req-list">
+                <div class="as-req" [class.as-req-met]="newPassword.length >= 8">
+                  <span>{{ newPassword.length >= 8 ? '✅' : '○' }}</span> At least 8 characters
+                </div>
+                <div class="as-req" [class.as-req-met]="/[A-Z]/.test(newPassword)">
+                  <span>{{ /[A-Z]/.test(newPassword) ? '✅' : '○' }}</span> One uppercase letter
+                </div>
+                <div class="as-req" [class.as-req-met]="/[0-9]/.test(newPassword)">
+                  <span>{{ /[0-9]/.test(newPassword) ? '✅' : '○' }}</span> One number
+                </div>
+                <div class="as-req" [class.as-req-met]="/[^A-Za-z0-9]/.test(newPassword)">
+                  <span>{{ /[^A-Za-z0-9]/.test(newPassword) ? '✅' : '○' }}</span> One special character
+                </div>
+              </div>
+            </div>
+
+            <div class="as-form-actions">
+              <button class="as-btn-primary" (click)="changePassword()" [disabled]="savingPassword">
+                <span *ngIf="!savingPassword">Change Password</span>
+                <span *ngIf="savingPassword" class="as-btn-loading">
+                  <span class="as-spinner"></span> Changing...
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== SYSTEM PREFERENCES ===== -->
+        <div class="as-section" *ngIf="activeSection === 'system'">
+          <div class="as-section-head">
+            <h2>System Preferences</h2>
+            <p>Configure notifications, automation, and system behavior.</p>
+          </div>
+
+          <div class="as-card">
+
+            <div class="as-pref-group">
+              <div class="as-pref-group-label">Notifications</div>
+
+              <div class="as-pref-item">
+                <div class="as-pref-info">
+                  <div class="as-pref-name">Email Notifications</div>
+                  <div class="as-pref-desc">Receive email updates for important system events.</div>
+                </div>
+                <label class="as-toggle">
+                  <input type="checkbox" [(ngModel)]="systemPrefs.emailNotifications">
+                  <span class="as-toggle-track"></span>
+                </label>
+              </div>
+
+              <div class="as-pref-item">
+                <div class="as-pref-info">
+                  <div class="as-pref-name">Report Alerts</div>
+                  <div class="as-pref-desc">Get notified when new resident reports are submitted.</div>
+                </div>
+                <label class="as-toggle">
+                  <input type="checkbox" [(ngModel)]="systemPrefs.reportAlerts">
+                  <span class="as-toggle-track"></span>
+                </label>
+              </div>
+
+              <div class="as-pref-item">
+                <div class="as-pref-info">
+                  <div class="as-pref-name">Weekly Digest</div>
+                  <div class="as-pref-desc">Receive a weekly summary report every Monday morning.</div>
+                </div>
+                <label class="as-toggle">
+                  <input type="checkbox" [(ngModel)]="systemPrefs.weeklyDigest">
+                  <span class="as-toggle-track"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="as-divider"></div>
+
+            <div class="as-pref-group">
+              <div class="as-pref-group-label">Automation</div>
+
+              <div class="as-pref-item">
+                <div class="as-pref-info">
+                  <div class="as-pref-name">Auto-Assign Reports</div>
+                  <div class="as-pref-desc">Automatically assign pending reports to available collectors.</div>
+                </div>
+                <label class="as-toggle">
+                  <input type="checkbox" [(ngModel)]="systemPrefs.autoAssign">
+                  <span class="as-toggle-track"></span>
+                </label>
+              </div>
+
+              <div class="as-pref-item">
+                <div class="as-pref-info">
+                  <div class="as-pref-name">Maintenance Mode</div>
+                  <div class="as-pref-desc">Disable resident access while performing system updates.</div>
+                </div>
+                <label class="as-toggle">
+                  <input type="checkbox" [(ngModel)]="systemPrefs.maintenanceMode">
+                  <span class="as-toggle-track"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="as-form-actions">
+              <button class="as-btn-primary" (click)="saveSystemPrefs()" [disabled]="savingPrefs">
+                <span *ngIf="!savingPrefs">Save Preferences</span>
+                <span *ngIf="savingPrefs" class="as-btn-loading">
+                  <span class="as-spinner"></span> Saving...
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== DANGER ZONE ===== -->
+        <div class="as-section" *ngIf="activeSection === 'danger'">
+          <div class="as-section-head">
+            <h2>Danger Zone</h2>
+            <p>These actions are irreversible. Please proceed with caution.</p>
+          </div>
+
+          <div class="as-card as-card-danger">
+
+            <div class="as-danger-item">
+              <div class="as-danger-info">
+                <div class="as-danger-title">🚪 Sign Out</div>
+                <div class="as-danger-desc">Sign out of your admin account on this device.</div>
+              </div>
+              <button class="as-btn-warn" (click)="logout()">Sign Out</button>
+            </div>
+
+            <div class="as-divider"></div>
+
+            <div class="as-danger-item">
+              <div class="as-danger-info">
+                <div class="as-danger-title">⚠️ Account Info</div>
+                <div class="as-danger-desc">
+                  Account created:
+                  <strong>
+                    {{ profile.createdAt?.toDate ? (profile.createdAt.toDate() | date:'MMMM d, yyyy') : 'N/A' }}
+                  </strong>
+                  &nbsp;|&nbsp; Role: <strong>{{ profile.role | titlecase }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="as-divider"></div>
+
+            <div class="as-danger-warning">
+              <span class="as-danger-warn-icon">🛡️</span>
+              <div>
+                <div class="as-danger-warn-title">Admin Account Protection</div>
+                <div class="as-danger-warn-text">
+                  Admin accounts cannot be self-deleted for system integrity. Contact your system administrator if you need account removal.
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Loading -->
+<div class="as-loading-screen" *ngIf="loading">
+  <div class="as-loading-spinner"></div>
+  <p>Loading settings...</p>
+</div>
+
+<!-- ===== TOASTS ===== -->
+<div class="as-toast-container">
+  <div
+    class="as-toast"
+    *ngFor="let t of toasts"
+    [ngClass]="{
+      'as-toast-success': t.type === 'success',
+      'as-toast-error':   t.type === 'error',
+      'as-toast-info':    t.type === 'info',
+      'as-toast-warning': t.type === 'warning'
+    }">
+    <div class="as-toast-icon">{{ toastIcon(t.type) }}</div>
+    <div class="as-toast-body">
+      <p class="as-toast-title">{{ t.title }}</p>
+      <p class="as-toast-msg">{{ t.message }}</p>
+    </div>
+    <button class="as-toast-close" (click)="dismissToast(t.id)">✕</button>
+  </div>
+</div>

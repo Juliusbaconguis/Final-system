@@ -1,0 +1,296 @@
+<div class="admin-layout">
+
+  
+
+  <aside class="sidebar">
+
+    <div class="sidebar-top">
+
+      <div class="logo-box">
+
+        <div class="logo-icon">♻️</div>
+
+        <div>
+          <h2>Waste Admin</h2>
+          <p>Management System</p>
+        </div>
+
+      </div>
+
+    </div>
+
+    
+
+    <nav class="nav-links">
+
+      <button class="nav-btn active">
+        <span>🏠</span>
+        <span>Dashboard</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goToResidents()">
+        <span>👥</span>
+        <span>Residents</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goToCollectors()">
+        <span>🚛</span>
+        <span>Collectors</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goToReports()">
+        <span>📄</span>
+        <span>Reports</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goToSchedules()">
+        <span>📅</span>
+        <span>Schedule</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goAnnouncements()">
+        <span>📢</span>
+        <span>Announcements</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goProfile()">
+        <span>👤</span>
+        <span>Profile</span>
+      </button>
+
+      <button
+        class="nav-btn"
+        (click)="goSettings()">
+        <span>⚙️</span>
+        <span>Settings</span>
+      </button>
+
+    </nav>
+
+  </aside>
+
+  
+
+  <main class="main-content">
+
+    
+
+    <div class="topbar">
+
+      <div class="topbar-left">
+
+        <h1>Admin Dashboard</h1>
+
+        <p>Monitor all residents, reports and schedules in realtime.</p>
+
+      </div>
+
+      <div class="topbar-right">
+
+        
+
+        <div class="notification-box">
+
+          <div
+            class="bell"
+            (click)="toggleNotifications()">
+
+            🔔
+
+            <span
+              class="notif-count"
+              *ngIf="pendingReports > 0">
+              {{ pendingReports }}
+            </span>
+
+          </div>
+
+          
+
+          <div
+            class="notification-dropdown"
+            *ngIf="showNotifications">
+
+            <h4 class="notif-header">
+              Pending Reports
+            </h4>
+
+            <div
+              class="notification-item"
+              *ngFor="let notif of notifications"
+              (click)="goToReports()">
+
+              <div class="notif-icon">📄</div>
+
+              <div class="notif-content">
+
+                <!-- residentName = real Firestore field -->
+
+                <h4>{{ notif.residentName }}</h4>
+
+                <p>{{ notif.reportType }}</p>
+
+                <span>Zone: {{ notif.zone }}</span>
+
+                <small>{{ notif.createdAt }}</small>
+
+              </div>
+
+            </div>
+
+            <div
+              class="empty-notif"
+              *ngIf="notifications.length === 0">
+              No pending reports
+            </div>
+
+          </div>
+
+        </div>
+
+        
+
+        <div
+          class="admin-profile"
+          (click)="goProfile()">
+
+          <div class="admin-avatar">A</div>
+
+          <div>
+            <h4>Administrator</h4>
+            <p>Online</p>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    
+
+    <div class="stats-grid">
+
+      
+
+      <div
+        class="stat-card blue-glow"
+        (click)="goToResidents()">
+
+        <div class="card-top">
+          <h3>Total Residents</h3>
+          <span class="badge">Connected</span>
+        </div>
+
+        <h2>{{ totalResidents }}</h2>
+
+        <p>Registered residents from firestore and authentication.</p>
+
+      </div>
+
+      
+
+      <div
+        class="stat-card green-glow"
+        (click)="goToCollectors()">
+
+        <div class="card-top">
+          <h3>Collectors Active</h3>
+          <span class="badge">Monitoring</span>
+        </div>
+
+        <h2>{{ activeCollectors }}</h2>
+
+        <p>Active collectors assigned to schedules.</p>
+
+      </div>
+
+      
+
+      <div
+        class="stat-card orange-glow"
+        (click)="goToReports()">
+
+        <div class="card-top">
+          <h3>Pending Reports</h3>
+          <span class="badge">Needs Action</span>
+        </div>
+
+        <h2>{{ pendingReports }}</h2>
+
+        <p>Residents reports waiting for approval.</p>
+
+      </div>
+
+      
+
+      <div
+        class="stat-card purple-glow"
+        (click)="goToSchedules()">
+
+        <div class="card-top">
+          <h3>Schedule Status</h3>
+          <span class="badge">Live Update</span>
+        </div>
+
+        <h2 class="schedule-text">
+          {{ latestSchedule }}
+        </h2>
+
+        <p>Garbage collection schedules for all zones.</p>
+
+      </div>
+
+    </div>
+
+  
+
+    <div class="quick-actions">
+
+      <button
+        class="quick-btn"
+        (click)="goAnnouncements()">
+        📢 Manage Announcements
+      </button>
+
+      <button
+        class="quick-btn"
+        (click)="goProfile()">
+        👤 Admin Profile
+      </button>
+
+      <button
+        class="quick-btn"
+        (click)="goSettings()">
+        ⚙️ System Settings
+      </button>
+
+    </div>
+
+    
+
+    <div
+      class="popup"
+      *ngIf="showPopup">
+
+      <div class="popup-content">
+        🔔 {{ popupMessage }}
+      </div>
+
+    </div>
+
+  </main>
+
+</div>

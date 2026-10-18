@@ -1,0 +1,378 @@
+/* ============================================================
+   ADMIN LOGIN — COMPONENT STYLESHEET
+   All styles scoped to this component only.
+   No reliance on global styles whatsoever.
+   Identical design pattern to collector-login.css
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:host {
+  display: block;
+  width: 100%;
+  min-height: 100vh;
+  font-family: 'DM Sans', sans-serif;
+}
+
+/* ============================================================
+   WRAPPER
+   ============================================================ */
+
+.al-wrapper {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  /* Admin uses blue-dark gradient to differ from collector's green tint */
+  background: linear-gradient(135deg, #09122c 0%, #0f1f2e 50%, #0a1628 100%);
+  font-family: 'DM Sans', sans-serif;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Subtle background glow circles */
+.al-wrapper::before,
+.al-wrapper::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.al-wrapper::before {
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);
+  top: -100px;
+  right: -100px;
+}
+
+.al-wrapper::after {
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(99,102,241,0.06) 0%, transparent 70%);
+  bottom: -80px;
+  left: -80px;
+}
+
+/* ============================================================
+   CARD
+   ============================================================ */
+
+.al-card {
+  width: 100%;
+  max-width: 420px;
+  background: rgba(255,255,255,0.04);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 22px;
+  padding: 36px 36px 28px;
+  box-shadow:
+    0 24px 64px rgba(0,0,0,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.08);
+  position: relative;
+  z-index: 1;
+  animation: cardIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ============================================================
+   BRAND
+   ============================================================ */
+
+.al-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.al-brand-icon {
+  font-size: 32px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 8px rgba(59,130,246,0.35));
+}
+
+.al-brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.3px;
+  line-height: 1;
+}
+
+.al-brand-sub {
+  font-size: 11px;
+  color: rgba(255,255,255,0.38);
+  margin-top: 3px;
+  letter-spacing: 0.2px;
+}
+
+/* ============================================================
+   DIVIDER
+   ============================================================ */
+
+.al-divider {
+  border: none;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin-bottom: 22px;
+}
+
+/* ============================================================
+   HEADING
+   ============================================================ */
+
+.al-head { margin-bottom: 24px; }
+
+.al-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.4px;
+  margin: 0 0 6px;
+  line-height: 1.2;
+}
+
+.al-subtitle {
+  font-size: 13px;
+  color: rgba(255,255,255,0.42);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ============================================================
+   FIELDS
+   ============================================================ */
+
+.al-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.al-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.al-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.al-input-icon {
+  position: absolute;
+  left: 13px;
+  font-size: 15px;
+  pointer-events: none;
+  opacity: 0.5;
+  z-index: 1;
+}
+
+.al-input {
+  width: 100%;
+  padding: 12px 14px 12px 42px;
+  background: rgba(255,255,255,0.06);
+  border: 1.5px solid rgba(255,255,255,0.10);
+  border-radius: 11px;
+  font-size: 14px;
+  font-family: 'DM Sans', sans-serif;
+  color: #ffffff;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  box-sizing: border-box;
+}
+
+.al-input::placeholder {
+  color: rgba(255,255,255,0.26);
+}
+
+.al-input:focus {
+  border-color: #3b82f6;
+  background: rgba(59,130,246,0.09);
+  box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+}
+
+.al-error {
+  font-size: 11.5px;
+  color: #fca5a5;
+  font-weight: 500;
+  padding-left: 2px;
+}
+
+/* ============================================================
+   BUTTON
+   ============================================================ */
+
+.al-btn {
+  width: 100%;
+  padding: 13px 20px;
+  margin-top: 8px;
+  /* Admin uses blue gradient — differs from collector's green */
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #ffffff;
+  border: none;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  letter-spacing: 0.2px;
+  box-shadow:
+    0 4px 20px rgba(59,130,246,0.4),
+    inset 0 1px 0 rgba(255,255,255,0.15);
+  transition: transform 0.15s, opacity 0.15s, box-shadow 0.15s;
+}
+
+.al-btn:hover {
+  transform: translateY(-2px);
+  opacity: 0.92;
+  box-shadow:
+    0 8px 28px rgba(59,130,246,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.15);
+}
+
+.al-btn:active { transform: scale(0.98); }
+
+/* ============================================================
+   FOOTER NOTE
+   ============================================================ */
+
+.al-footer-note {
+  text-align: center;
+  font-size: 11.5px;
+  color: rgba(255,255,255,0.28);
+  margin-top: 20px;
+  margin-bottom: 0;
+  line-height: 1.5;
+}
+
+/* ============================================================
+   POPUP OVERLAY
+   ============================================================ */
+
+.al-popup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.52);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 20px;
+}
+
+/* ============================================================
+   POPUP BOX
+   ============================================================ */
+
+.al-popup-box {
+  width: 100%;
+  max-width: 340px;
+  background: #ffffff;
+  border-radius: 22px;
+  padding: 36px 32px 30px;
+  text-align: center;
+  position: relative;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.3);
+  animation: popupIn 0.28s cubic-bezier(0.34,1.56,0.64,1);
+}
+
+@keyframes popupIn {
+  from { opacity: 0; transform: scale(0.88) translateY(12px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Close button */
+.al-popup-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+  font-family: 'DM Sans', sans-serif;
+}
+
+.al-popup-close:hover { background: #e2e8f0; color: #0f172a; }
+
+/* Icon circle */
+.al-popup-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  margin: 0 auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.al-success-box .al-popup-icon {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  box-shadow: 0 8px 24px rgba(22,163,74,0.35);
+}
+
+.al-error-box .al-popup-icon {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  box-shadow: 0 8px 24px rgba(220,38,38,0.35);
+}
+
+/* Title */
+.al-popup-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 10px;
+  font-family: 'DM Sans', sans-serif;
+}
+
+/* Message */
+.al-popup-msg {
+  font-size: 14px;
+  color: #64748b;
+  line-height: 1.6;
+  margin: 0;
+  font-family: 'DM Sans', sans-serif;
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 480px) {
+  .al-card {
+    padding: 28px 22px 22px;
+    border-radius: 18px;
+  }
+  .al-title { font-size: 20px; }
+  .al-popup-box { padding: 28px 22px 24px; }
+}

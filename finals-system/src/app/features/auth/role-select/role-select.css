@@ -1,0 +1,82 @@
+.container {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+}
+
+.card {
+  padding: 30px;
+  border-radius: 20px;
+
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(18px);
+
+  box-shadow: 0 25px 60px rgba(0,0,0,0.6);
+  color: white;
+  width: 620px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.subtitle {
+  font-size: 13px;
+  opacity: 0.7;
+  margin-bottom: 20px;
+}
+
+.roles {
+  display: flex;
+  gap: 15px;
+}
+
+.role-box {
+  flex: 1;
+  padding: 20px;
+  border-radius: 16px;
+
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.08);
+
+  text-align: left;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.icon {
+  width: 35px;
+  height: 35px;
+  border-radius: 8px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: rgba(255,255,255,0.1);
+  margin-bottom: 10px;
+
+  font-size: 18px;
+}
+
+.role-box h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.role-box p {
+  font-size: 12px;
+  opacity: 0.6;
+  margin-top: 5px;
+}
+
+.role-box:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 0 30px rgba(59,130,246,0.6);
+  border: 1px solid #3b82f6;
+}
