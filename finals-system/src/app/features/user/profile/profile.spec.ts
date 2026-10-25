@@ -1,4 +1,6 @@
+import 'zone.js';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { appConfig } from '../../../app.config';
 
 import { Profile } from './profile';
 
@@ -9,6 +11,8 @@ describe('Profile', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Profile],
+      // Same Firebase, router and zone setup as the running app.
+      providers: [...appConfig.providers],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Profile);

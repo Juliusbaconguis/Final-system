@@ -1,0 +1,369 @@
+rules_version = '2';
+
+// Security rules for the administrator, teacher and student attendance features.
+//
+// HOW TO APPLY: Firebase console → Firestore Database → Rules. MERGE the
+// `match` blocks below into your existing rules (keep the rules your other
+// collections already rely on, e.g. reports, schedules, collectors).
+// If your current rules contain a catch-all like
+//   match /{document=**} { allow read, write: if true; }
+// these restrictions have no effect until that catch-all is removed, because
+// Firestore allows a request when ANY matching rule allows it. If you remove
+// it, add rules for the older waste-management collections too.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isTeacher() {
+      return signedIn() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+
+    function subject(id) {
+      return get(/databases/$(database)/documents/subjects/$(id)).data;
+    }
+
+    function mins(t) {
+      return int(t[0:2]) * 60 + int(t[3:5]);
+    }
+
+    function isTime(t) {
+      return t is string && t.matches('^[0-2][0-9]:[0-5][0-9]$');
+    }
+
+    // Lateness threshold (% of class duration). Handbook default 25 when not set.
+    function lateThresholdPct() {
+      return exists(/databases/$(database)/documents/settings/attendancePolicy)
+        ? get(/databases/$(database)/documents/settings/attendancePolicy).data.get('lateThresholdPercent', 25)
+        : 25;
+    }
+
+    // A Late record must have valid times inside the session and reach the threshold.
+    function validLate(d) {
+      return d.status != 'Late' || (
+        isTime(d.arrivalTime) && isTime(d.scheduledStart) && isTime(d.scheduledEnd)
+        && mins(d.arrivalTime) > mins(d.scheduledStart)
+        && mins(d.arrivalTime) < mins(d.scheduledEnd)
+        && (mins(d.arrivalTime) - mins(d.scheduledStart)) * 100
+             >= lateThresholdPct() * (mins(d.scheduledEnd) - mins(d.scheduledStart))
+      );
+    }
+
+    function chat(id) {
+      return get(/databases/$(database)/documents/chats/$(id)).data;
+    }
+
+    function chatAfter(id) {
+      return getAfter(/databases/$(database)/documents/chats/$(id)).data;
+    }
+
+    // Administrator's Chat Support switch (default on).
+    function botEnabled() {
+      return !exists(/databases/$(database)/documents/settings/chatSupport)
+        || get(/databases/$(database)/documents/settings/chatSupport).data.get('botEnabled', true) != false;
+    }
+
+    function report(id) {
+      return get(/databases/$(database)/documents/attendanceReports/$(id)).data;
+    }
+
+    function auditAfter(id) {
+      return getAfter(/databases/$(database)/documents/attendanceAudit/$(id)).data;
+    }
+
+    // A request that gets a corrected status must point at the audit entry
+    // written in the same batch (no correction without an audit trail).
+    function correctionAudited(reportId) {
+      return request.resource.data.get('correctedStatus', '') == resource.data.get('correctedStatus', '')
+        || (auditAfter(request.resource.data.auditId).reportId == reportId
+            && auditAfter(request.resource.data.auditId).correctedStatus == request.resource.data.correctedStatus);
+    }
+
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------- users (students) ----------
+    // The administrator sets a student's year level for enrollment eligibility.
+    match /users/{uid} {
+      // The login pages look up the account (Student ID, username or email)
+      // before signing in, so account records must be readable.
+      allow read: if true;
+      // A new account may only create its own record, and only as a student.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'resident';
+      // Students: their own photo, email and password flag — never role, Student ID or name.
+      allow update: if signedIn() && request.auth.uid == uid
+        && onlyChanges(['photoURL', 'email', 'passwordChanged', 'passwordUpdatedAt']);
+      allow update: if isAdmin() && onlyChanges(['yearLevel']);
+      allow delete: if false;
+    }
+
+    // ---------- teachers ----------
+    // Readable before sign-in so the login page can find the account by username.
+    match /teachers/{uid} {
+      allow read: if true;
+      allow update: if signedIn() && request.auth.uid == uid
+        && onlyChanges(['passwordChanged', 'passwordUpdatedAt']);
+    }
+
+    // ---------- subjects ----------
+    // Only the administrator creates, edits, publishes, assigns, schedules and enrolls.
+    // Teachers read the subjects assigned to them; students read the ones they're enrolled in.
+    match /subjects/{subjectId} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.teacherUid == request.auth.uid ||
+        request.auth.uid in resource.data.studentUids
+      ));
+      allow create: if isAdmin() && request.resource.data.code is string;
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // ---------- attendance ----------
+    // Doc ID = {subjectId}_{date}_{studentUid}. Only the subject's assigned teacher may
+    // write, only for enrolled students, never for archived subjects.
+    match /attendance/{recordId} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.studentUid == request.auth.uid ||
+        resource.data.teacherUid == request.auth.uid
+      ));
+      allow create, update: if isTeacher()
+        && request.resource.data.teacherUid == request.auth.uid
+        && subject(request.resource.data.subjectId).teacherUid == request.auth.uid
+        && subject(request.resource.data.subjectId).status != 'archived'
+        && request.resource.data.studentUid in subject(request.resource.data.subjectId).studentUids
+        && recordId == request.resource.data.subjectId + '_' + request.resource.data.date + '_' + request.resource.data.studentUid
+        && request.resource.data.status in ['Present', 'Late', 'Absent', 'Excused']
+        // Re-check Late on create, and on updates that change the status or times
+        // (so linking older records in a conversion still works).
+        && (resource == null
+              ? validLate(request.resource.data)
+              : (!request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['status', 'arrivalTime', 'scheduledStart', 'scheduledEnd'])
+                 || validLate(request.resource.data)));
+      // Administrators: only as part of an audited correction (never Late — that
+      // needs an arrival time checked by the subject teacher).
+      allow create, update: if isAdmin()
+        && recordId == request.resource.data.subjectId + '_' + request.resource.data.date + '_' + request.resource.data.studentUid
+        && request.resource.data.status in ['Present', 'Absent', 'Excused']
+        && request.resource.data.studentUid in subject(request.resource.data.subjectId).studentUids
+        && (resource == null || (
+              request.resource.data.studentUid == resource.data.studentUid
+              && request.resource.data.subjectId == resource.data.subjectId
+              && request.resource.data.date == resource.data.date
+              && request.resource.data.teacherUid == resource.data.teacherUid))
+        && auditAfter(request.resource.data.lastCorrectionId).attendanceId == recordId
+        && auditAfter(request.resource.data.lastCorrectionId).correctedStatus == request.resource.data.status;
+      allow delete: if false;
+    }
+
+    // ---------- attendanceReports ----------
+    // Students create and read their own; the subject's teacher reads and responds.
+    match /attendanceReports/{reportId} {
+      // Students only report: no decision, correction or audit fields on create.
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'Pending'
+        && !request.resource.data.keys().hasAny(['correctedStatus', 'auditId', 'teacherResponse', 'responseHistory',
+                                                 'respondedBy', 'approvedBy', 'approvedByName', 'forwardedToAdmin']);
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.teacherUid == request.auth.uid
+      ));
+      // Teacher of the request: decide or forward an open request (not once it's
+      // with the administrators). Decisions are final.
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && resource.data.status in ['Pending', 'Under Review']
+        && resource.data.get('forwardedToAdmin', false) != true
+        && request.resource.data.status in ['Pending', 'Under Review', 'Approved', 'Rejected']
+        && onlyChanges(['status', 'teacherResponse', 'correctedStatus', 'respondedAt', 'respondedBy', 'respondedByName', 'responseHistory',
+                        'forwardedToAdmin', 'forwardedAt', 'forwardedBy', 'forwardedByName', 'auditId'])
+        && correctionAudited(reportId);
+      // Administrators: decide any open request.
+      allow update: if isAdmin()
+        && resource.data.status in ['Pending', 'Under Review']
+        && request.resource.data.status in ['Under Review', 'Approved', 'Rejected']
+        && onlyChanges(['status', 'teacherResponse', 'correctedStatus', 'respondedAt', 'respondedBy', 'respondedByName', 'responseHistory',
+                        'approvedBy', 'approvedByName', 'auditId'])
+        && correctionAudited(reportId);
+      // The student may follow up on their own report while it is still Pending.
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && resource.data.status == 'Pending'
+        && onlyChanges(['followUps', 'followUpCount', 'lastFollowUpAt'])
+        && request.resource.data.followUpCount == resource.data.get('followUpCount', 0) + 1;
+    }
+
+    // ---------- notifications (teacher assignment + schedule notices) ----------
+    // Written by the administrator with a fixed ID per teacher+subject; the teacher
+    // can read their own and mark them read.
+    match /notifications/{id} {
+      allow create, update: if isAdmin() && request.resource.data.type in ['teacherAssignment', 'scheduleChange'];
+      allow read: if isAdmin() || (signedIn() && resource.data.targetUid == request.auth.uid);
+      allow update: if signedIn() && resource.data.targetUid == request.auth.uid
+        && onlyChanges(['read', 'readAt']);
+      // Attendance reminders (Analytics) and "attendance recorded" notices: a teacher
+      // may notify only students enrolled in one of their own subjects.
+      allow create, update: if isTeacher()
+        && request.resource.data.type in ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse']
+        && request.resource.data.createdBy == request.auth.uid
+        && subject(request.resource.data.subjectId).teacherUid == request.auth.uid
+        && request.resource.data.targetUid in subject(request.resource.data.subjectId).studentUids;
+      // Teachers' own attendance alerts (consecutive lates, absence risk) for their subjects.
+      allow create: if isTeacher()
+        && request.resource.data.type in ['lateStreak', 'absenceRisk']
+        && request.resource.data.targetUid == request.auth.uid
+        && subject(request.resource.data.subjectId).teacherUid == request.auth.uid;
+      // Chat: the student notifies the teacher their chat was forwarded to; that
+      // teacher notifies the student. Checked against the conversation itself.
+      allow create, update: if signedIn()
+        && request.resource.data.type in ['chatEscalated', 'chatMessage']
+        && chat(request.resource.data.chatId).studentUid == request.auth.uid
+        && request.resource.data.targetUid == chat(request.resource.data.chatId).teacherUid;
+      allow create, update: if isAdmin()
+        && request.resource.data.type == 'chatReply'
+        && request.resource.data.targetUid == chat(request.resource.data.chatId).studentUid;
+      allow create, update: if isTeacher()
+        && request.resource.data.type == 'chatReply'
+        && chat(request.resource.data.chatId).teacherUid == request.auth.uid
+        && request.resource.data.targetUid == chat(request.resource.data.chatId).studentUid;
+      // Administrator decisions on correction requests.
+      allow create, update: if isAdmin()
+        && request.resource.data.type in ['reportResponse', 'reportResolved']
+        && request.resource.data.createdBy == request.auth.uid;
+      // A student's report (or follow-up on it) notifies the subject's assigned teacher.
+      allow create: if signedIn()
+        && request.resource.data.type in ['studentReport', 'reportFollowUp']
+        && request.resource.data.createdBy == request.auth.uid
+        && request.auth.uid in subject(request.resource.data.subjectId).studentUids
+        && request.resource.data.targetUid == subject(request.resource.data.subjectId).teacherUid;
+    }
+
+    // ---------- attendanceAudit ----------
+    // One entry per completed correction, written in the same batch as the
+    // attendance change. Append-only: never edited or deleted, and students can't write.
+    match /attendanceAudit/{auditId} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.teacherUid == request.auth.uid ||
+        resource.data.studentUid == request.auth.uid
+      ));
+      allow create: if (isAdmin() || (isTeacher() && subject(request.resource.data.subjectId).teacherUid == request.auth.uid))
+        && request.resource.data.correctedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.attendanceId == request.resource.data.subjectId + '_' + request.resource.data.classDate + '_' + request.resource.data.studentUid
+        && request.resource.data.correctedStatus in ['Present', 'Late', 'Absent', 'Excused']
+        && request.resource.data.correctedStatus != request.resource.data.originalStatus
+        && request.resource.data.reason is string && request.resource.data.reason.size() >= 5
+        // The record's status before this batch, and after it.
+        && request.resource.data.originalStatus == (
+             exists(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId))
+               ? get(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.status
+               : '')
+        && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.status == request.resource.data.correctedStatus
+        && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.lastCorrectionId == auditId
+        // Tied to the student's request.
+        && getAfter(/databases/$(database)/documents/attendanceReports/$(request.resource.data.reportId)).data.auditId == auditId
+        && getAfter(/databases/$(database)/documents/attendanceReports/$(request.resource.data.reportId)).data.uid == request.resource.data.studentUid;
+      allow update, delete: if false;
+    }
+
+    // ---------- settings/attendancePolicy ----------
+    // The school's attendance policy: everyone signed in reads it, only admins change it.
+    match /settings/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------- attendanceConversions ----------
+    // Audit trail of consecutive-late → absence conversions. Created once by the
+    // subject's teacher (fixed ID prevents duplicates); never edited or deleted.
+    match /attendanceConversions/{id} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.teacherUid == request.auth.uid ||
+        resource.data.studentUid == request.auth.uid
+      ));
+      allow create: if isTeacher()
+        && request.resource.data.teacherUid == request.auth.uid
+        && request.resource.data.approvedBy == request.auth.uid
+        && subject(request.resource.data.subjectId).teacherUid == request.auth.uid
+        && request.resource.data.studentUid in subject(request.resource.data.subjectId).studentUids
+        && get(/databases/$(database)/documents/settings/attendancePolicy).data.lateToAbsence == true;
+      allow update, delete: if false;
+    }
+
+    // ---------- chats (Chat Support) ----------
+    // The student owns the conversation; the teacher it was forwarded to can read
+    // and reply; administrators can read everything. Messages can't be edited.
+    match /chats/{chatId} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.studentUid == request.auth.uid ||
+        resource.data.teacherUid == request.auth.uid
+      ));
+      allow create: if signedIn()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.status == 'bot'
+        && request.resource.data.teacherUid == '';
+      // Student: summary, subject choice and forwarding — only to that subject's assigned teacher.
+      allow update: if signedIn() && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == resource.data.studentUid
+        && onlyChanges(['subjectId', 'subjectCode', 'subjectName', 'status', 'teacherUid', 'teacherName',
+                        'escalatedAt', 'lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadTeacher', 'unreadAdmin'])
+        && (request.resource.data.teacherUid == ''
+            || (request.resource.data.subjectId != ''
+                && request.resource.data.teacherUid == subject(request.resource.data.subjectId).teacherUid
+                && request.auth.uid in subject(request.resource.data.subjectId).studentUids));
+      // Teacher: only the summary/unread fields of chats forwarded to them.
+      allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
+        && onlyChanges(['lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadTeacher']);
+      // Administrator: take over / return a conversation, and the reply summary.
+      allow update: if isAdmin()
+        && onlyChanges(['handledBy', 'adminUid', 'adminName', 'takenOverAt',
+                        'lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadAdmin'])
+        && request.resource.data.get('handledBy', '') in ['', 'admin'];
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isAdmin() || (signedIn() && (
+          chat(chatId).studentUid == request.auth.uid ||
+          chat(chatId).teacherUid == request.auth.uid
+        ));
+        // getAfter: the first message is written in the same batch that creates the chat.
+        // Bot messages only while the assistant is on and no administrator has taken
+        // over; teachers can't reply during a takeover.
+        allow create: if signedIn() && request.resource.data.senderUid == request.auth.uid && (
+          (chatAfter(chatId).studentUid == request.auth.uid && request.resource.data.sender == 'student') ||
+          (chatAfter(chatId).studentUid == request.auth.uid && request.resource.data.sender == 'bot'
+            && botEnabled() && chatAfter(chatId).get('handledBy', '') != 'admin') ||
+          (chatAfter(chatId).teacherUid == request.auth.uid && request.resource.data.sender == 'teacher'
+            && chatAfter(chatId).get('handledBy', '') != 'admin') ||
+          (isAdmin() && request.resource.data.sender == 'admin')
+        );
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- adminActivity ----------
+    // readBy holds the UIDs of administrators who have opened the bell since it was logged.
+    match /adminActivity/{id} {
+      allow read, create: if isAdmin();
+      // Chat escalations and teacher replies keep the administrator informed.
+      allow create: if signedIn() && request.resource.data.type == 'chat'
+        && request.resource.data.actorUid == request.auth.uid
+        && (chat(request.resource.data.chatId).studentUid == request.auth.uid
+            || chat(request.resource.data.chatId).teacherUid == request.auth.uid);
+      // A teacher forwarding a correction request to the administrators.
+      allow create: if isTeacher() && request.resource.data.type == 'correction'
+        && request.resource.data.actorUid == request.auth.uid
+        && report(request.resource.data.reportId).teacherUid == request.auth.uid;
+      allow update: if isAdmin() && onlyChanges(['readBy']);
+    }
+
+  }
+}

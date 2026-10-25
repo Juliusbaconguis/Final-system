@@ -1,0 +1,1916 @@
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  HostListener,
+  NgZone,
+  inject,
+  EnvironmentInjector,
+  runInInjectionContext
+} from '@angular/core';
+
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+
+import { Auth, onAuthStateChanged, signOut } from '@angular/fire/auth';
+
+import {
+  Firestore,
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  where,
+  orderBy,
+  limit,
+  writeBatch,
+  serverTimestamp,
+  arrayUnion,
+  updateDoc,
+  setDoc,
+  Timestamp
+} from '@angular/fire/firestore';
+
+import { AuthService } from '../../../services/auth.service';
+
+import { ChatService } from '../../../services/chat.service';
+
+import { ChatWindow } from '../../chat/chat-window';
+
+import { ChatDoc, ChatHandler, ChatMessage, chatHandler } from '../../../shared/chat';
+
+import {
+  SubjectDoc,
+  SubjectStatus,
+  AttendancePolicy,
+  DEFAULT_POLICY,
+  toPolicy,
+  SEMESTERS,
+  YEAR_LEVELS,
+  WEEKDAY_NAMES,
+  defaultMaxAbsences,
+  scheduleLabel,
+  subjectIdFor,
+  toSubject,
+  ScheduleSlot,
+  compareSlots,
+  effectiveSlots,
+  legacyScheduleFields,
+  slotsOverlap,
+  timeRangeLabel,
+  ATTENDANCE_STATUSES,
+  AttendanceAuditEntry,
+  AttendanceStatus,
+  EMPTY_REASON,
+  REPORT_STATUSES,
+  attendanceDocId,
+  isOpenReport,
+  toAuditEntry
+} from '../../../shared/attendance';
+
+type Section = 'dashboard' | 'subjects' | 'assignments' | 'schedules' | 'enrollment' | 'notifications' | 'chat' | 'audit';
+
+interface SlotRow {
+  subject: SubjectDoc;
+  slot: ScheduleSlot;
+}
+
+interface SlotForm {
+  subjectId: string;
+  day: number | null;
+  start: string;
+  end: string;
+  room: string;
+}
+
+interface Teacher {
+  uid: string;
+  username: string;
+  fullName: string;
+  email: string;
+}
+
+interface Student {
+  uid: string;
+  fullName: string;
+  studentId: string;
+  yearLevel: string;
+}
+
+interface Activity {
+  id: string;
+  type: string;
+  message: string;
+  createdAt: Date | null;
+  // UIDs of administrators who have opened the bell since this was logged.
+  readBy: string[];
+  // Chat activity links to its conversation.
+  chatId: string;
+  // Correction activity links to its request.
+  reportId: string;
+}
+
+// attendanceReports, as the Attendance Audit Trail shows them.
+interface CorrectionRequest {
+  id: string;
+  uid: string;
+  studentName: string;
+  studentId: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  teacher: string;
+  teacherUid: string;
+  classDate: string;
+  recordedStatus: string;
+  problemType: string;
+  reason: string;
+  attachmentName: string;
+  attachmentType: string;
+  attachmentData: string;
+  status: string;
+  teacherResponse: string;
+  correctedStatus: string;
+  respondedByName: string;
+  forwardedToAdmin: boolean;
+  forwardedByName: string;
+  approvedByName: string;
+  createdAt: Date | null;
+  respondedAt: Date | null;
+  responseCount: number;
+}
+
+type AdminDecision = 'Approved' | 'Rejected' | 'Under Review';
+
+interface AssignmentNotice {
+  id: string;
+  targetUid: string;
+  subjectCode: string;
+  action: string;
+  message: string;
+  read: boolean;
+  createdAt: Date | null;
+}
+
+interface SubjectForm {
+  code: string;
+  name: string;
+  yearLevel: string;
+  semester: string;
+  days: number[];
+  time: string;
+  room: string;
+  termStart: string;
+  maxAbsences: number | null;
+}
+
+interface ConfirmDialog {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger: boolean;
+  action: () => Promise<void>;
+}
+
+// The example subjects from the requirements. "Load example subjects" creates
+// whichever of these don't exist yet, as drafts.
+const EXAMPLE_SUBJECTS: Omit<SubjectForm, 'termStart' | 'maxAbsences'>[] = [
+  { code: 'IT311',  name: 'Information Assurance Security', yearLevel: '3rd Year', semester: '1st Semester', days: [1, 3], time: '8:00 – 9:30 AM',   room: 'CL-1' },
+  { code: 'IT312',  name: 'Networking 2',                   yearLevel: '3rd Year', semester: '1st Semester', days: [2, 4], time: '9:30 – 11:00 AM',  room: 'CL-2' },
+  { code: 'IT313',  name: 'Mobile Programming',             yearLevel: '3rd Year', semester: '1st Semester', days: [1, 3], time: '10:00 – 11:30 AM', room: 'CL-3' },
+  { code: 'IT314',  name: 'Software Engineering',           yearLevel: '3rd Year', semester: '1st Semester', days: [2, 4], time: '1:00 – 2:30 PM',   room: 'Rm 301' },
+  { code: 'IT315',  name: 'IT Elective 1',                  yearLevel: '3rd Year', semester: '1st Semester', days: [5],    time: '1:00 – 4:00 PM',   room: 'CL-1' },
+  { code: 'ES211a', name: 'Technopreneurship',              yearLevel: '3rd Year', semester: '1st Semester', days: [3, 5], time: '2:30 – 4:00 PM',   room: 'Rm 204' }
+];
+
+const ACCENTS = ['#3b82f6', '#8b5cf6', '#06b6d4', '#f59e0b', '#10b981', '#ef4444', '#ec4899', '#14b8a6'];
+
+const DEFAULT_TERM_START = '2026-08-24';
+
+const ASSIGNMENTS_PER_TEACHER = 2;
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, FormsModule, ChatWindow],
+  templateUrl: './admin-console.html',
+  styleUrls: ['./admin-console.css']
+})
+export class AdminConsole implements OnInit, OnDestroy {
+
+  private injector    = inject(EnvironmentInjector);
+  private zone        = inject(NgZone);
+  private router      = inject(Router);
+  private auth        = inject(Auth);
+  private firestore   = inject(Firestore);
+  private authService = inject(AuthService);
+
+  private unsubs: (() => void)[] = [];
+  private unsubAuth: (() => void) | null = null;
+
+  readonly yearLevels = YEAR_LEVELS;
+  readonly semesters = SEMESTERS;
+  readonly weekdays = [1, 2, 3, 4, 5, 6].map((d) => ({ value: d, label: WEEKDAY_NAMES[d] }));
+  readonly perTeacher = ASSIGNMENTS_PER_TEACHER;
+
+  section: Section = 'dashboard';
+  sidebarOpen = false;
+
+  uid = '';
+  adminName = 'Administrator';
+
+  // Each collection reports in separately; the page shows once all have loaded once.
+  private loaded = new Set<string>();
+  loading = true;
+
+  subjects: SubjectDoc[] = [];
+  teachers: Teacher[] = [];
+  students: Student[] = [];
+  activity: Activity[] = [];
+  notices: AssignmentNotice[] = [];
+
+  // ---------- subjects ----------
+  subjectSearch = '';
+  subjectStatusFilter: 'all' | SubjectStatus = 'all';
+  subjectYearFilter = 'All';
+  subjectSemFilter = 'All';
+
+  showSubjectForm = false;
+  editingSubjectId: string | null = null;
+  form: SubjectForm = this.blankForm();
+  formSubmitted = false;
+  formSaving = false;
+
+  // ---------- assignments ----------
+  // teacherUid → the two subject IDs being edited
+  draftAssignments: Record<string, string[]> = {};
+  assignmentSaving: string | null = null;
+
+  // ---------- class schedules ----------
+  scheduleSearch = '';
+  scheduleTeacherFilter = 'All';
+  scheduleView: 'week' | 'list' = 'week';
+  showSlotForm = false;
+  editingSlotId: string | null = null;
+  slotForm: SlotForm = { subjectId: '', day: null, start: '', end: '', room: '' };
+  slotSubmitted = false;
+  slotSaving = false;
+  readonly scheduleDays = [1, 2, 3, 4, 5, 6];
+
+  // ---------- enrollment ----------
+  enrollSubjectId = '';
+  enrollSearch = '';
+  enrollEligibleOnly = true;
+  enrollDraft = new Set<string>();
+  enrollSaving = false;
+  yearLevelSaving: string | null = null;
+
+  // ---------- notifications ----------
+  showBell = false;
+  // Items that were unread when the panel opened, highlighted until it closes.
+  freshIds = new Set<string>();
+  activityFilter = 'all';
+  activitySearch = '';
+
+  // ---------- attendance policy (settings/attendancePolicy) ----------
+  policy: AttendancePolicy = { ...DEFAULT_POLICY };
+  policyForm: AttendancePolicy = { ...DEFAULT_POLICY };
+  policySaved = false;
+
+  // ---------- attendance audit trail ----------
+  readonly attendanceStatuses = ATTENDANCE_STATUSES;
+  readonly requestStatuses: string[] = REPORT_STATUSES;
+  auditTab: 'requests' | 'corrections' = 'requests';
+  corrRequests: CorrectionRequest[] = [];
+  auditEntries: AttendanceAuditEntry[] = [];
+  auditSearch = '';
+  auditSubject = 'All';
+  auditStatus = 'All';
+  auditFrom = '';
+  auditTo = '';
+  auditUser = 'All';
+  adminReview: CorrectionRequest | null = null;
+  adminDecision: AdminDecision = 'Approved';
+  adminCorrected: AttendanceStatus | '' = '';
+  adminReason = '';
+  adminReviewTouched = false;
+  adminReviewSaving = false;
+  adminConfirming = false;
+
+  // ---------- chat support (monitor) ----------
+  private chatService = inject(ChatService);
+  chats: ChatDoc[] = [];
+  chatsLoaded = false;
+  chatFilter: 'all' | ChatHandler = 'all';
+  botEnabled = true;
+  botSaving = false;
+  adminSending = false;
+  chatSearch = '';
+  activeChatId = '';
+  chatMessages: ChatMessage[] = [];
+  private unsubChatMessages: (() => void) | null = null;
+
+  // ---------- shared UI ----------
+  confirm: ConfirmDialog | null = null;
+  confirmBusy = false;
+
+  showToast = false;
+  toastMessage = '';
+  toastType: 'success' | 'error' = 'success';
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // ================= LIFECYCLE =================
+
+  ngOnInit(): void {
+
+    this.unsubAuth = runInInjectionContext(this.injector, () =>
+      onAuthStateChanged(this.auth, (user) => {
+
+        if (!user) {
+          this.authService.waitForUser().then((settled) => {
+            if (!settled) this.zone.run(() => this.router.navigate(['/admin-login']));
+          });
+          return;
+        }
+
+        if (this.uid !== user.uid) {
+          this.uid = user.uid;
+          this.start(user.uid);
+        }
+
+      })
+    );
+
+    if (history.state?.welcome) {
+      this.toast(`Welcome, ${history.state.welcome}!`, 'success');
+    }
+
+  }
+
+  ngOnDestroy(): void {
+    this.unsubAuth?.();
+    this.unsubs.forEach((u) => u());
+    this.unsubChatMessages?.();
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+  }
+
+  // The route guard already checked the role; this re-checks in case the
+  // session changes while the page is open.
+  private async start(uid: string): Promise<void> {
+
+    try {
+
+      const snap = await runInInjectionContext(this.injector, () => getDoc(doc(this.firestore, 'users', uid)));
+      const data: any = snap.data();
+
+      if (!snap.exists() || data?.role !== 'admin') {
+        this.zone.run(() => this.router.navigate(['/admin-login'], { state: { denied: true } }));
+        return;
+      }
+
+      this.zone.run(() => (this.adminName = data.fullName || 'Administrator'));
+
+    } catch (error) {
+      console.error('ADMIN PROFILE ERROR:', error);
+    }
+
+    this.listen('subjects', collection(this.firestore, 'subjects'), (docs) => {
+      this.subjects = docs.map((d) => toSubject(d.id, d.data())).sort((a, b) => a.code.localeCompare(b.code));
+      this.syncDrafts();
+      if (!this.enrollSubjectId || !this.subjectById(this.enrollSubjectId)) {
+        this.enrollSubjectId = this.activeSubjects[0]?.id ?? '';
+      }
+      this.resetEnrollDraft();
+    });
+
+    this.listen('teachers', collection(this.firestore, 'teachers'), (docs) => {
+      this.teachers = docs.map((d) => {
+        const t: any = d.data();
+        return { uid: d.id, username: t.username || '', fullName: t.fullName || t.username || 'Teacher', email: t.email || '' };
+      }).sort((a, b) => a.username.localeCompare(b.username));
+      this.syncDrafts();
+    });
+
+    this.listen('students', query(collection(this.firestore, 'users'), where('accountType', '==', 'student')), (docs) => {
+      this.students = docs.map((d) => {
+        const s: any = d.data();
+        return { uid: d.id, fullName: s.fullName || 'Unnamed student', studentId: s.studentId || s.username || '', yearLevel: s.yearLevel || '' };
+      }).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    });
+
+    // Attendance Audit Trail: every correction request and every completed correction.
+    this.listen('requests', collection(this.firestore, 'attendanceReports'), (docs) => {
+      this.corrRequests = docs.map((d) => {
+        const r: any = d.data();
+        return {
+          id: d.id,
+          uid: r.uid || '',
+          studentName: r.studentName || 'Student',
+          studentId: r.studentId || '',
+          subjectId: r.subjectId || '',
+          subjectCode: r.subjectCode || '',
+          subjectName: r.subjectName || '',
+          teacher: r.teacher || '',
+          teacherUid: r.teacherUid || '',
+          classDate: r.classDate || '',
+          recordedStatus: r.recordedStatus || '',
+          problemType: r.problemType || '',
+          reason: r.reason || '',
+          attachmentName: r.attachmentName || '',
+          attachmentType: r.attachmentType || '',
+          attachmentData: r.attachmentData || '',
+          status: r.status || 'Pending',
+          teacherResponse: r.teacherResponse || '',
+          correctedStatus: r.correctedStatus || '',
+          respondedByName: r.respondedByName || '',
+          forwardedToAdmin: r.forwardedToAdmin === true,
+          forwardedByName: r.forwardedByName || '',
+          approvedByName: r.approvedByName || '',
+          createdAt: r.createdAt?.toDate?.() ?? null,
+          respondedAt: r.respondedAt?.toDate?.() ?? null,
+          responseCount: Array.isArray(r.responseHistory) ? r.responseHistory.length : 0
+        };
+      }).sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+      if (this.adminReview) this.adminReview = this.corrRequests.find((r) => r.id === this.adminReview!.id) ?? null;
+    });
+
+    this.listen('audit', query(collection(this.firestore, 'attendanceAudit'), orderBy('createdAt', 'desc')), (docs) => {
+      this.auditEntries = docs.map((d) => toAuditEntry(d.id, d.data()));
+    });
+
+    // Chat Support: every conversation, plus the assistant ON/OFF switch.
+    this.unsubs.push(this.chatService.watchBotEnabled((enabled) => (this.botEnabled = enabled)));
+    this.unsubs.push(this.chatService.watchAllChats((chats) => {
+      this.chats = chats;
+      this.chatsLoaded = true;
+    }, () => (this.chatsLoaded = true)));
+
+    this.listen('activity', query(collection(this.firestore, 'adminActivity'), orderBy('createdAt', 'desc'), limit(100)), (docs) => {
+      this.activity = docs.map((d) => {
+        const a: any = d.data();
+        return {
+          id: d.id,
+          type: a.type || 'info',
+          message: a.message || '',
+          createdAt: a.createdAt?.toDate?.() ?? null,
+          readBy: Array.isArray(a.readBy) ? a.readBy : [],
+          chatId: a.chatId || '',
+          reportId: a.reportId || ''
+        };
+      });
+    });
+
+    // The school's attendance policy — read by teacher and student dashboards too.
+    this.unsubs.push(runInInjectionContext(this.injector, () =>
+      onSnapshot(doc(this.firestore, 'settings', 'attendancePolicy'), (snap) => {
+        this.policy = toPolicy(snap.exists() ? snap.data() : null);
+        this.policySaved = snap.exists();
+        if (!this.policyDirty) this.policyForm = { ...this.policy };
+      }, (error) => console.error('POLICY ERROR:', error))
+    ) as () => void);
+
+    this.listen('notices', query(collection(this.firestore, 'notifications'), where('type', '==', 'teacherAssignment')), (docs) => {
+      this.notices = docs.map((d) => {
+        const n: any = d.data();
+        return {
+          id: d.id,
+          targetUid: n.targetUid || '',
+          subjectCode: n.subjectCode || '',
+          action: n.action || '',
+          message: n.message || '',
+          read: !!n.read,
+          createdAt: n.createdAt?.toDate?.() ?? null
+        };
+      }).sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+    });
+
+  }
+
+  private listen(key: string, ref: any, onDocs: (docs: any[]) => void): void {
+    const unsub = runInInjectionContext(this.injector, () =>
+      onSnapshot(ref, (snap: any) => {
+        onDocs(snap.docs);
+        this.loaded.add(key);
+        if (this.loaded.size >= 3) this.loading = false;
+      }, (error: any) => {
+        console.error(`ADMIN ${key.toUpperCase()} ERROR:`, error);
+        this.loaded.add(key);
+        if (this.loaded.size >= 3) this.loading = false;
+        this.toast(`Could not load ${key}.`, 'error');
+      })
+    );
+    this.unsubs.push(unsub as () => void);
+  }
+
+  // ================= DERIVED =================
+
+  get activeSubjects(): SubjectDoc[] {
+    return this.subjects.filter((s) => s.status !== 'archived');
+  }
+
+  get publishedCount(): number {
+    return this.subjects.filter((s) => s.status === 'published').length;
+  }
+
+  get draftCount(): number {
+    return this.subjects.filter((s) => s.status === 'draft').length;
+  }
+
+  get archivedCount(): number {
+    return this.subjects.filter((s) => s.status === 'archived').length;
+  }
+
+  get unassignedActive(): SubjectDoc[] {
+    return this.activeSubjects.filter((s) => !s.teacherUid);
+  }
+
+  get studentsWithoutYear(): number {
+    return this.students.filter((s) => !s.yearLevel).length;
+  }
+
+  subjectById(id: string): SubjectDoc | undefined {
+    return this.subjects.find((s) => s.id === id);
+  }
+
+  teacherByUid(uid: string): Teacher | undefined {
+    return this.teachers.find((t) => t.uid === uid);
+  }
+
+  teacherName(uid: string): string {
+    return this.teacherByUid(uid)?.fullName || (uid ? 'Unknown teacher' : 'Unassigned');
+  }
+
+  assignedTo(teacherUid: string): SubjectDoc[] {
+    return this.activeSubjects.filter((s) => s.teacherUid === teacherUid);
+  }
+
+  scheduleLabel(days: number[]): string {
+    return scheduleLabel(days) || 'No schedule';
+  }
+
+  subjectScheduleSummary(s: SubjectDoc): string {
+    if (!s.schedules.length) return s.days.length ? `${scheduleLabel(s.days)} · ${s.time} (not in Class Schedules yet)` : 'No schedule yet';
+    return s.schedules.map((x) => `${WEEKDAY_NAMES[x.day]} ${timeRangeLabel(x.start, x.end)}`).join(' · ');
+  }
+
+  get unreadNotices(): number {
+    return this.notices.filter((n) => !n.read).length;
+  }
+
+  // ================= SUBJECTS =================
+
+  get filteredSubjects(): SubjectDoc[] {
+    const q = this.subjectSearch.trim().toLowerCase();
+    return this.subjects.filter((s) =>
+      (this.subjectStatusFilter === 'all' || s.status === this.subjectStatusFilter) &&
+      (this.subjectYearFilter === 'All' || s.yearLevel === this.subjectYearFilter) &&
+      (this.subjectSemFilter === 'All' || s.semester === this.subjectSemFilter) &&
+      (!q || s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) ||
+        this.teacherName(s.teacherUid).toLowerCase().includes(q))
+    );
+  }
+
+  private blankForm(): SubjectForm {
+    return { code: '', name: '', yearLevel: '', semester: '', days: [], time: '', room: '', termStart: DEFAULT_TERM_START, maxAbsences: null };
+  }
+
+  openAddSubject(): void {
+    this.editingSubjectId = null;
+    this.form = this.blankForm();
+    this.formSubmitted = false;
+    this.showSubjectForm = true;
+  }
+
+  openEditSubject(s: SubjectDoc): void {
+    this.editingSubjectId = s.id;
+    this.form = {
+      code: s.code, name: s.name, yearLevel: s.yearLevel, semester: s.semester, days: [...s.days],
+      time: s.time, room: s.room, termStart: s.termStart || DEFAULT_TERM_START, maxAbsences: s.maxAbsences || null
+    };
+    this.formSubmitted = false;
+    this.showSubjectForm = true;
+  }
+
+  closeSubjectForm(): void {
+    if (!this.formSaving) this.showSubjectForm = false;
+  }
+
+  toggleDay(day: number): void {
+    this.form.days = this.form.days.includes(day)
+      ? this.form.days.filter((d) => d !== day)
+      : [...this.form.days, day].sort();
+  }
+
+  get formErrors(): Partial<Record<keyof SubjectForm, string>> {
+
+    const e: Partial<Record<keyof SubjectForm, string>> = {};
+    const code = this.form.code.trim();
+
+    if (!code) e.code = 'Subject code is required.';
+    else if (!/^[A-Za-z]{2,6}\s?\d{2,4}[A-Za-z]?$/.test(code)) e.code = 'Use a code like IT311 or ES211a.';
+    else if (!this.editingSubjectId && this.subjectById(subjectIdFor(code))) {
+      e.code = `${this.subjectById(subjectIdFor(code))!.code} already exists. Subject codes must be unique.`;
+    }
+
+    if (this.form.name.trim().length < 3) e.name = 'Subject name is required.';
+    if (!this.form.yearLevel) e.yearLevel = 'Choose a year level.';
+    if (!this.form.semester) e.semester = 'Choose a semester.';
+    if (!this.form.termStart) e.termStart = 'Choose the first day of classes.';
+    if (this.form.maxAbsences !== null && (this.form.maxAbsences < 1 || this.form.maxAbsences > 60)) {
+      e.maxAbsences = 'Allowed absences must be between 1 and 60.';
+    }
+
+    return e;
+
+  }
+
+  formError(key: keyof SubjectForm): string {
+    return this.formSubmitted ? (this.formErrors[key] ?? '') : '';
+  }
+
+  // 20% rule from the scheduled class days; two meetings a week until a schedule exists.
+  get suggestedMaxAbsences(): number {
+    return defaultMaxAbsences(this.form.days.length ? this.form.days : [1, 3]);
+  }
+
+  async saveSubject(): Promise<void> {
+
+    this.formSubmitted = true;
+
+    if (this.formSaving || Object.keys(this.formErrors).length) return;
+
+    const editing = this.editingSubjectId;
+    const code = this.form.code.trim();
+    const id = editing ?? subjectIdFor(code);
+
+    this.formSaving = true;
+
+    try {
+
+      await runInInjectionContext(this.injector, async () => {
+
+        // Re-check on the server right before creating, in case another admin just added it.
+        if (!editing && (await getDoc(doc(this.firestore, 'subjects', id))).exists()) {
+          throw new Error('duplicate');
+        }
+
+        const batch = writeBatch(this.firestore);
+
+        // Class days, times and rooms are managed in Class Schedules.
+        const data: any = {
+          name: this.form.name.trim(),
+          yearLevel: this.form.yearLevel,
+          semester: this.form.semester,
+          termStart: this.form.termStart,
+          maxAbsences: this.form.maxAbsences ?? this.suggestedMaxAbsences,
+          updatedAt: serverTimestamp()
+        };
+
+        if (editing) {
+          batch.update(doc(this.firestore, 'subjects', id), data);
+        } else {
+          batch.set(doc(this.firestore, 'subjects', id), {
+            ...data,
+            code,
+            days: [],
+            time: '',
+            room: '',
+            schedules: [],
+            status: 'draft',
+            teacherUid: '',
+            teacherName: '',
+            studentUids: [],
+            accent: ACCENTS[this.subjects.length % ACCENTS.length],
+            createdAt: serverTimestamp()
+          });
+        }
+
+        this.logActivity(batch, editing ? 'subject' : 'subject', editing
+          ? `Updated subject ${this.subjectById(id)?.code ?? code}.`
+          : `Created subject ${code} — ${data.name} (draft).`);
+
+        await batch.commit();
+
+      });
+
+      this.zone.run(() => {
+        this.formSaving = false;
+        this.showSubjectForm = false;
+        this.toast(editing ? 'Subject updated.' : `${code} created as a draft. Publish it when it's ready for students.`, 'success');
+      });
+
+    } catch (error: any) {
+      console.error('SAVE SUBJECT ERROR:', error);
+      this.zone.run(() => {
+        this.formSaving = false;
+        this.toast(error?.message === 'duplicate' ? `${code} already exists.` : 'Failed to save the subject.', 'error');
+      });
+    }
+
+  }
+
+  async loadExampleSubjects(): Promise<void> {
+
+    const missing = EXAMPLE_SUBJECTS.filter((e) => !this.subjectById(subjectIdFor(e.code)));
+
+    if (!missing.length) {
+      this.toast('All example subjects already exist.', 'success');
+      return;
+    }
+
+    this.askConfirm({
+      title: 'Load example subjects',
+      message: `Create ${missing.map((m) => m.code).join(', ')} as drafts? Existing subjects are not changed.`,
+      confirmLabel: `Create ${missing.length}`,
+      danger: false,
+      action: async () => {
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          missing.forEach((m, i) => {
+            batch.set(doc(this.firestore, 'subjects', subjectIdFor(m.code)), {
+              code: m.code,
+              name: m.name,
+              yearLevel: m.yearLevel,
+              semester: m.semester,
+              days: m.days,
+              time: m.time,
+              room: m.room,
+              termStart: DEFAULT_TERM_START,
+              maxAbsences: defaultMaxAbsences(m.days),
+              status: 'draft',
+              teacherUid: '',
+              teacherName: '',
+              studentUids: [],
+              accent: ACCENTS[(this.subjects.length + i) % ACCENTS.length],
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+          });
+          this.logActivity(batch, 'subject', `Created example subjects: ${missing.map((m) => m.code).join(', ')}.`);
+          await batch.commit();
+        });
+        this.toast(`Created ${missing.length} example subject${missing.length > 1 ? 's' : ''}.`, 'success');
+      }
+    });
+
+  }
+
+  setStatus(s: SubjectDoc, status: SubjectStatus): void {
+
+    const copy: Record<SubjectStatus, { title: string; message: string; label: string; danger: boolean }> = {
+      published: {
+        title: `Publish ${s.code}?`,
+        message: `${s.studentUids.length} enrolled student${s.studentUids.length === 1 ? '' : 's'} will see ${s.code} on their dashboard${s.teacherUid ? ` with ${this.teacherName(s.teacherUid)} as teacher` : ''}. Publishing does not enroll anyone — manage that in Student Enrollment.`,
+        label: 'Publish',
+        danger: false
+      },
+      draft: {
+        title: `Unpublish ${s.code}?`,
+        message: 'Students will no longer see this subject. Attendance records are kept.',
+        label: 'Unpublish',
+        danger: false
+      },
+      archived: {
+        title: `Archive ${s.code}?`,
+        message: `It will be hidden from students${s.teacherUid ? ` and removed from ${this.teacherName(s.teacherUid)}'s subjects` : ''}. Attendance and enrollment are kept, and you can restore it later as a draft.`,
+        label: 'Archive',
+        danger: true
+      }
+    };
+
+    const c = s.status === 'archived' && status === 'draft'
+      ? { title: `Restore ${s.code}?`, message: 'It comes back as an unpublished draft with no teacher assigned.', label: 'Restore', danger: false }
+      : copy[status];
+
+    this.askConfirm({
+      title: c.title,
+      message: c.message,
+      confirmLabel: c.label,
+      danger: c.danger,
+      action: async () => {
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          const update: any = { status, updatedAt: serverTimestamp() };
+          if (status === 'published') update.publishedAt = serverTimestamp();
+          // Archiving frees the teacher's slot and tells them.
+          if (status === 'archived' && s.teacherUid) {
+            update.teacherUid = '';
+            update.teacherName = '';
+            this.queueAssignmentNotice(batch, s.teacherUid, s, 'unassigned');
+          }
+          batch.update(doc(this.firestore, 'subjects', s.id), update);
+          this.logActivity(batch, 'subject', `${c.label === 'Restore' ? 'Restored' : c.label + (c.label.endsWith('e') ? 'd' : 'ed')} ${s.code}.`);
+          await batch.commit();
+        });
+        this.toast(`${s.code} ${status === 'published' ? 'published' : status === 'archived' ? 'archived' : c.label === 'Restore' ? 'restored as a draft' : 'unpublished'}.`, 'success');
+      }
+    });
+
+  }
+
+  // ================= ATTENDANCE POLICY =================
+
+  get policyDirty(): boolean {
+    const a = this.policyForm, b = this.policy;
+    return a.absenceLimit !== b.absenceLimit || a.warningAt !== b.warningAt ||
+      a.lateToAbsence !== b.lateToAbsence || a.latesPerAbsence !== b.latesPerAbsence ||
+      Number(a.lateThresholdPercent) !== Number(b.lateThresholdPercent) ||
+      Number(a.followUpCooldownDays) !== Number(b.followUpCooldownDays);
+  }
+
+  get policyError(): string {
+    const f = this.policyForm;
+    if (!(f.absenceLimit >= 1 && f.absenceLimit <= 60)) return 'Absence limit must be between 1 and 60.';
+    if (!(f.warningAt >= 1 && f.warningAt <= f.absenceLimit)) return 'The warning must start at or below the absence limit.';
+    if (f.lateToAbsence && !(f.latesPerAbsence >= 2 && f.latesPerAbsence <= 10)) return 'Lates per absence must be between 2 and 10.';
+    const t = Number(f.lateThresholdPercent);
+    if (!(t >= 0 && t <= 100)) return 'Lateness threshold must be between 0 and 100%.';
+    if (!(Number(f.followUpCooldownDays) >= 1 && Number(f.followUpCooldownDays) <= 60)) return 'Follow-up cooldown must be between 1 and 60 days.';
+    return '';
+  }
+
+  resetPolicy(): void {
+    this.policyForm = { ...this.policy };
+  }
+
+  savePolicy(): void {
+
+    if (this.policyError) {
+      this.toast(this.policyError, 'error');
+      return;
+    }
+
+    const f = {
+      ...this.policyForm,
+      lateThresholdPercent: Number(this.policyForm.lateThresholdPercent) || 0,
+      followUpAfterDays: Number(this.policyForm.followUpAfterDays),
+      followUpCooldownDays: Number(this.policyForm.followUpCooldownDays)
+    };
+
+    this.askConfirm({
+      title: 'Update attendance policy?',
+      message: `Absence limit: ${f.absenceLimit} per subject\nWarning starts at: ${f.warningAt} absences\n` +
+        (f.lateToAbsence ? `${f.latesPerAbsence} consecutive lates may be converted to 1 absence (teacher confirms each one).` : 'Late-to-absence conversion: off') +
+        `\nLate threshold: ${f.lateThresholdPercent ? f.lateThresholdPercent + '% of the class duration' : 'off (any arrival after the start)'}` +
+        `\nReport follow-ups: any time while Pending, at most once every ${f.followUpCooldownDays} day${f.followUpCooldownDays === 1 ? '' : 's'}`,
+      confirmLabel: 'Save policy',
+      danger: false,
+      action: async () => {
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          batch.set(doc(this.firestore, 'settings', 'attendancePolicy'), {
+            ...f,
+            updatedAt: serverTimestamp(),
+            updatedBy: this.uid
+          }, { merge: true });
+          this.logActivity(batch, 'subject', `Attendance policy updated: limit ${f.absenceLimit}, warning at ${f.warningAt}, ` +
+            (f.lateToAbsence ? `${f.latesPerAbsence} consecutive lates = 1 absence.` : 'late conversion off.'));
+          await batch.commit();
+        });
+        this.policyForm = { ...f };
+        this.toast('Attendance policy saved.', 'success');
+      }
+    });
+
+  }
+
+  // ================= CLASS SCHEDULES =================
+
+  // Every scheduled slot across active subjects, by day then start time.
+  get allSlots(): SlotRow[] {
+    return this.activeSubjects
+      .flatMap((subject) => subject.schedules.map((slot) => ({ subject, slot })))
+      .sort((a, b) => compareSlots(a.slot, b.slot) || a.subject.code.localeCompare(b.subject.code));
+  }
+
+  get filteredSlots(): SlotRow[] {
+    const q = this.scheduleSearch.trim().toLowerCase();
+    return this.allSlots.filter(({ subject, slot }) =>
+      (this.scheduleTeacherFilter === 'All' ||
+        (this.scheduleTeacherFilter === 'none' ? !subject.teacherUid : subject.teacherUid === this.scheduleTeacherFilter)) &&
+      (!q || subject.code.toLowerCase().includes(q) || subject.name.toLowerCase().includes(q) ||
+        slot.room.toLowerCase().includes(q) || this.teacherName(subject.teacherUid).toLowerCase().includes(q))
+    );
+  }
+
+  slotsOnDay(day: number): SlotRow[] {
+    return this.filteredSlots.filter((r) => r.slot.day === day);
+  }
+
+  get unscheduledSubjects(): SubjectDoc[] {
+    return this.activeSubjects.filter((s) => !s.schedules.length);
+  }
+
+  timeRange(slot: { start: string; end: string }): string {
+    return timeRangeLabel(slot.start, slot.end);
+  }
+
+  dayName(day: number | null): string {
+    return day === null ? '' : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day];
+  }
+
+  openAddSlot(subjectId = ''): void {
+    const subject = this.subjectById(subjectId);
+    this.editingSlotId = null;
+    this.slotForm = { subjectId, day: null, start: '', end: '', room: subject?.room.split(',')[0]?.trim() ?? '' };
+    this.slotSubmitted = false;
+    this.showSlotForm = true;
+  }
+
+  openEditSlot(row: SlotRow): void {
+    this.editingSlotId = row.slot.id;
+    this.slotForm = { subjectId: row.subject.id, day: row.slot.day, start: row.slot.start, end: row.slot.end, room: row.slot.room };
+    this.slotSubmitted = false;
+    this.showSlotForm = true;
+  }
+
+  closeSlotForm(): void {
+    if (!this.slotSaving) this.showSlotForm = false;
+  }
+
+  get slotSubject(): SubjectDoc | undefined {
+    return this.subjectById(this.slotForm.subjectId);
+  }
+
+  // Overlaps with the same subject, the same teacher, or the same classroom.
+  get slotConflicts(): string[] {
+
+    const f = this.slotForm;
+    const subject = this.slotSubject;
+
+    if (!subject || f.day === null || !f.start || !f.end || f.end <= f.start) return [];
+
+    const candidate = { day: f.day, start: f.start, end: f.end };
+    const room = f.room.trim().toLowerCase();
+    const conflicts: string[] = [];
+
+    for (const other of this.activeSubjects) {
+      for (const slot of other.schedules) {
+
+        if (slot.id === this.editingSlotId || !slotsOverlap(candidate, slot)) continue;
+
+        const when = `${this.dayName(slot.day)} ${this.timeRange(slot)}`;
+
+        if (other.id === subject.id) {
+          conflicts.push(`${subject.code} already meets ${when}.`);
+        } else if (subject.teacherUid && other.teacherUid === subject.teacherUid) {
+          conflicts.push(`${this.teacherName(subject.teacherUid)} already teaches ${other.code} ${when}.`);
+        } else if (room && slot.room.trim().toLowerCase() === room) {
+          conflicts.push(`${slot.room} is already booked for ${other.code} ${when}.`);
+        }
+
+      }
+    }
+
+    return conflicts;
+
+  }
+
+  get slotErrors(): Partial<Record<keyof SlotForm | 'conflict', string>> {
+
+    const f = this.slotForm;
+    const e: Partial<Record<keyof SlotForm | 'conflict', string>> = {};
+
+    if (!f.subjectId) e.subjectId = 'Choose a subject.';
+    if (f.day === null) e.day = 'Choose a day.';
+    if (!f.start) e.start = 'Enter a start time.';
+    if (!f.end) e.end = 'Enter an end time.';
+    else if (f.start && f.end <= f.start) e.end = 'End time must be after the start time.';
+    if (f.room.trim().length < 2) e.room = 'Enter the classroom.';
+    if (this.slotConflicts.length) e.conflict = 'This schedule conflicts with an existing class.';
+
+    return e;
+
+  }
+
+  slotError(key: keyof SlotForm | 'conflict'): string {
+    return this.slotSubmitted ? (this.slotErrors[key] ?? '') : '';
+  }
+
+  async saveSlot(): Promise<void> {
+
+    this.slotSubmitted = true;
+
+    const subject = this.slotSubject;
+
+    if (this.slotSaving || !subject || Object.keys(this.slotErrors).length) return;
+
+    const f = this.slotForm;
+    const slot: ScheduleSlot = {
+      id: this.editingSlotId ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      day: f.day!,
+      start: f.start,
+      end: f.end,
+      room: f.room.trim()
+    };
+
+    const next = this.editingSlotId
+      ? subject.schedules.map((x) => (x.id === this.editingSlotId ? slot : x))
+      : [...subject.schedules, slot];
+
+    const label = `${this.dayName(slot.day)} ${this.timeRange(slot)}, ${slot.room}`;
+
+    this.slotSaving = true;
+
+    try {
+      await this.writeSchedule(subject, next, this.editingSlotId
+        ? `Updated ${subject.code} schedule: ${label}.`
+        : `Added ${subject.code} schedule: ${label}.`);
+      this.zone.run(() => {
+        this.slotSaving = false;
+        this.showSlotForm = false;
+        this.toast(`${subject.code} schedule saved${subject.teacherUid ? ` — ${this.teacherName(subject.teacherUid)} notified` : ''}.`, 'success');
+      });
+    } catch (error) {
+      console.error('SAVE SCHEDULE ERROR:', error);
+      this.zone.run(() => {
+        this.slotSaving = false;
+        this.toast('Failed to save the schedule.', 'error');
+      });
+    }
+
+  }
+
+  removeSlot(row: SlotRow): void {
+    const label = `${this.dayName(row.slot.day)} ${this.timeRange(row.slot)}, ${row.slot.room}`;
+    this.askConfirm({
+      title: `Remove ${row.subject.code} schedule?`,
+      message: `${label} will be removed from ${row.subject.code}${row.subject.teacherUid ? ` and from ${this.teacherName(row.subject.teacherUid)}'s schedule` : ''}. Attendance already recorded is kept.`,
+      confirmLabel: 'Remove',
+      danger: true,
+      action: async () => {
+        await this.writeSchedule(row.subject, row.subject.schedules.filter((x) => x.id !== row.slot.id),
+          `Removed ${row.subject.code} schedule: ${label}.`);
+        this.toast(`Removed ${row.subject.code} ${this.dayName(row.slot.day)} schedule.`, 'success');
+      }
+    });
+  }
+
+  // Seeds a subject's schedule from the days/time/room it had before schedules existed.
+  importLegacySchedule(subject: SubjectDoc): void {
+    const slots = effectiveSlots(subject).filter((x) => x.end > x.start);
+    if (!slots.length) {
+      this.openAddSlot(subject.id);
+      return;
+    }
+    const withIds = slots.map((x, i) => ({ ...x, id: `${Date.now().toString(36)}${i}` }));
+    this.askConfirm({
+      title: `Use ${subject.code}'s current times?`,
+      message: withIds.map((x) => `${this.dayName(x.day)} ${this.timeRange(x)}${x.room ? ', ' + x.room : ''}`).join('\n'),
+      confirmLabel: 'Create schedule',
+      danger: false,
+      action: async () => {
+        await this.writeSchedule(subject, withIds, `Created ${subject.code} schedule from its existing class times.`);
+        this.toast(`${subject.code} schedule created.`, 'success');
+      }
+    });
+  }
+
+  // Saves the subject's schedule plus the derived days/time/room older screens
+  // read, logs it, and tells the assigned teacher (one notice per subject, updated in place).
+  private async writeSchedule(subject: SubjectDoc, slots: ScheduleSlot[], message: string): Promise<void> {
+
+    const sorted = [...slots].sort(compareSlots);
+
+    await runInInjectionContext(this.injector, async () => {
+
+      const batch = writeBatch(this.firestore);
+
+      batch.update(doc(this.firestore, 'subjects', subject.id), {
+        schedules: sorted,
+        ...legacyScheduleFields(sorted),
+        updatedAt: serverTimestamp()
+      });
+
+      if (subject.teacherUid) {
+        batch.set(doc(this.firestore, 'notifications', `schedule_${subject.id}_${subject.teacherUid}`), {
+          type: 'scheduleChange',
+          targetUid: subject.teacherUid,
+          targetRole: 'teacher',
+          subjectId: subject.id,
+          subjectCode: subject.code,
+          subjectName: subject.name,
+          action: 'scheduleUpdated',
+          title: 'Class schedule updated',
+          message: sorted.length
+            ? `${subject.code} now meets ${sorted.map((x) => `${WEEKDAY_NAMES[x.day]} ${timeRangeLabel(x.start, x.end)} (${x.room})`).join(', ')}.`
+            : `${subject.code} no longer has scheduled class times.`,
+          read: false,
+          createdAt: serverTimestamp(),
+          createdBy: this.uid
+        });
+      }
+
+      this.logActivity(batch, 'schedule', message);
+
+      await batch.commit();
+
+    });
+
+  }
+
+  // ================= ASSIGNMENTS =================
+
+  // Keeps each teacher's editable slots in step with Firestore unless they're mid-edit.
+  private syncDrafts(): void {
+    for (const t of this.teachers) {
+      const current = this.assignedTo(t.uid).map((s) => s.id);
+      const draft = this.draftAssignments[t.uid];
+      if (!draft || !this.isDirty(t.uid, draft)) {
+        this.draftAssignments[t.uid] = [current[0] ?? '', current[1] ?? ''];
+      }
+    }
+  }
+
+  private isDirty(teacherUid: string, draft = this.draftAssignments[teacherUid]): boolean {
+    const current = this.assignedTo(teacherUid).map((s) => s.id).sort().join('|');
+    return [...(draft ?? [])].filter(Boolean).sort().join('|') !== current;
+  }
+
+  assignmentDirty(teacherUid: string): boolean {
+    return this.isDirty(teacherUid);
+  }
+
+  // Options for a slot: active subjects not held by any other teacher — neither
+  // saved to them nor picked in their unsaved selections — and not already
+  // chosen in this teacher's other slot.
+  slotOptions(teacherUid: string, slot: number): SubjectDoc[] {
+
+    const pickedElsewhere = new Set(
+      Object.entries(this.draftAssignments)
+        .filter(([uid]) => uid !== teacherUid)
+        .flatMap(([, ids]) => ids.filter(Boolean))
+    );
+
+    const otherSlot = this.draftAssignments[teacherUid]?.[1 - slot];
+
+    return this.activeSubjects.filter((s) =>
+      (!s.teacherUid || s.teacherUid === teacherUid) &&
+      !pickedElsewhere.has(s.id) &&
+      s.id !== otherSlot
+    );
+
+  }
+
+  assignmentError(teacherUid: string): string {
+    const slots = this.draftAssignments[teacherUid] ?? [];
+    const picked = slots.filter(Boolean);
+    if (picked.length !== ASSIGNMENTS_PER_TEACHER) return `Choose exactly ${ASSIGNMENTS_PER_TEACHER} subjects.`;
+    if (new Set(picked).size !== picked.length) return 'Pick two different subjects.';
+    return '';
+  }
+
+  resetAssignment(teacherUid: string): void {
+    const current = this.assignedTo(teacherUid).map((s) => s.id);
+    this.draftAssignments[teacherUid] = [current[0] ?? '', current[1] ?? ''];
+  }
+
+  saveAssignment(t: Teacher): void {
+
+    const error = this.assignmentError(t.uid);
+
+    if (error) {
+      this.toast(error, 'error');
+      return;
+    }
+
+    const next = new Set(this.draftAssignments[t.uid].filter(Boolean));
+    const current = new Set(this.assignedTo(t.uid).map((s) => s.id));
+    const added = [...next].filter((id) => !current.has(id)).map((id) => this.subjectById(id)!).filter(Boolean);
+    const removed = [...current].filter((id) => !next.has(id)).map((id) => this.subjectById(id)!).filter(Boolean);
+
+    const conflict = added.find((s) => s.teacherUid && s.teacherUid !== t.uid);
+    if (conflict) {
+      this.toast(`${conflict.code} is already assigned to ${this.teacherName(conflict.teacherUid)}.`, 'error');
+      return;
+    }
+
+    const lines = [
+      ...added.map((s) => `+ ${s.code} — ${s.name}`),
+      ...removed.map((s) => `− ${s.code} — ${s.name}`)
+    ];
+
+    this.askConfirm({
+      title: `Update ${t.fullName}'s subjects?`,
+      message: `${lines.join('\n')}\n\n${t.fullName} will be notified right away.`,
+      confirmLabel: 'Save assignments',
+      danger: false,
+      action: async () => {
+        this.assignmentSaving = t.uid;
+        try {
+          await runInInjectionContext(this.injector, async () => {
+            const batch = writeBatch(this.firestore);
+            for (const s of added) {
+              batch.update(doc(this.firestore, 'subjects', s.id), { teacherUid: t.uid, teacherName: t.fullName, updatedAt: serverTimestamp() });
+              this.queueAssignmentNotice(batch, t.uid, s, 'assigned');
+            }
+            for (const s of removed) {
+              batch.update(doc(this.firestore, 'subjects', s.id), { teacherUid: '', teacherName: '', updatedAt: serverTimestamp() });
+              this.queueAssignmentNotice(batch, t.uid, s, 'unassigned');
+            }
+            this.logActivity(batch, 'assignment', `${t.fullName}: ${[...added.map((s) => 'assigned ' + s.code), ...removed.map((s) => 'removed ' + s.code)].join(', ')}.`);
+            await batch.commit();
+          });
+          this.toast(`Saved ${t.fullName}'s assignments and notified them.`, 'success');
+        } finally {
+          this.assignmentSaving = null;
+        }
+      }
+    });
+
+  }
+
+  // One notification per teacher+subject (fixed doc ID): a later change to the
+  // same pair overwrites it as unread instead of piling up duplicates.
+  private queueAssignmentNotice(batch: any, teacherUid: string, s: SubjectDoc, action: 'assigned' | 'unassigned'): void {
+    const assigned = action === 'assigned';
+    batch.set(doc(this.firestore, 'notifications', `assign_${s.id}_${teacherUid}`), {
+      type: 'teacherAssignment',
+      targetUid: teacherUid,
+      targetRole: 'teacher',
+      subjectId: s.id,
+      subjectCode: s.code,
+      subjectName: s.name,
+      action,
+      title: assigned ? 'New subject assigned' : 'Subject assignment removed',
+      message: assigned
+        ? `You have been assigned to teach ${s.code} — ${s.name} (${s.yearLevel || 'year level not set'}, ${s.semester || 'semester not set'}).`
+        : `${s.code} — ${s.name} is no longer assigned to you.`,
+      read: false,
+      createdAt: serverTimestamp(),
+      createdBy: this.uid
+    });
+  }
+
+  // ================= ENROLLMENT =================
+
+  get enrollSubject(): SubjectDoc | undefined {
+    return this.subjectById(this.enrollSubjectId);
+  }
+
+  resetEnrollDraft(): void {
+    if (this.enrollSaving) return;
+    this.enrollDraft = new Set(this.enrollSubject?.studentUids ?? []);
+  }
+
+  selectEnrollSubject(id: string): void {
+    if (this.enrollDirty && !confirm('Discard unsaved enrollment changes?')) return;
+    this.enrollSubjectId = id;
+    this.enrollDraft = new Set(this.enrollSubject?.studentUids ?? []);
+  }
+
+  isEligible(student: Student, subject = this.enrollSubject): boolean {
+    return !!subject && !!subject.yearLevel && student.yearLevel === subject.yearLevel;
+  }
+
+  get enrollRows(): Student[] {
+    const q = this.enrollSearch.trim().toLowerCase();
+    return this.students.filter((s) =>
+      (!this.enrollEligibleOnly || this.isEligible(s) || this.enrollDraft.has(s.uid)) &&
+      (!q || s.fullName.toLowerCase().includes(q) || s.studentId.includes(q))
+    );
+  }
+
+  get eligibleCount(): number {
+    return this.students.filter((s) => this.isEligible(s)).length;
+  }
+
+  toggleEnroll(uid: string): void {
+    if (this.enrollDraft.has(uid)) this.enrollDraft.delete(uid);
+    else this.enrollDraft.add(uid);
+    this.enrollDraft = new Set(this.enrollDraft);
+  }
+
+  enrollAllEligible(): void {
+    for (const s of this.students) if (this.isEligible(s)) this.enrollDraft.add(s.uid);
+    this.enrollDraft = new Set(this.enrollDraft);
+  }
+
+  get enrollDirty(): boolean {
+    const current = new Set(this.enrollSubject?.studentUids ?? []);
+    return current.size !== this.enrollDraft.size || [...this.enrollDraft].some((u) => !current.has(u));
+  }
+
+  async saveEnrollment(): Promise<void> {
+
+    const subject = this.enrollSubject;
+
+    if (!subject || !this.enrollDirty || this.enrollSaving) return;
+
+    const before = new Set(subject.studentUids);
+    const added = [...this.enrollDraft].filter((u) => !before.has(u)).length;
+    const removed = [...before].filter((u) => !this.enrollDraft.has(u)).length;
+
+    this.askConfirm({
+      title: `Update enrollment for ${subject.code}?`,
+      message: `${added} student${added === 1 ? '' : 's'} added, ${removed} removed. ${subject.status === 'published' ? 'Changes appear on their dashboards immediately.' : 'Students will see it once the subject is published.'}`,
+      confirmLabel: 'Save enrollment',
+      danger: removed > 0,
+      action: async () => {
+        this.enrollSaving = true;
+        try {
+          await runInInjectionContext(this.injector, async () => {
+            const batch = writeBatch(this.firestore);
+            batch.update(doc(this.firestore, 'subjects', subject.id), {
+              studentUids: [...this.enrollDraft].sort(),
+              updatedAt: serverTimestamp()
+            });
+            this.logActivity(batch, 'enrollment', `${subject.code}: ${added} enrolled, ${removed} removed (${this.enrollDraft.size} total).`);
+            await batch.commit();
+          });
+          this.toast(`Enrollment for ${subject.code} saved.`, 'success');
+        } finally {
+          this.enrollSaving = false;
+        }
+      }
+    });
+
+  }
+
+  async setYearLevel(student: Student, yearLevel: string): Promise<void> {
+
+    if (student.yearLevel === yearLevel) return;
+
+    this.yearLevelSaving = student.uid;
+
+    try {
+      await runInInjectionContext(this.injector, () =>
+        updateDoc(doc(this.firestore, 'users', student.uid), { yearLevel })
+      );
+      this.zone.run(() => {
+        student.yearLevel = yearLevel;
+        this.toast(`${student.fullName} set to ${yearLevel || 'no year level'}.`, 'success');
+      });
+    } catch (error) {
+      console.error('YEAR LEVEL ERROR:', error);
+      this.zone.run(() => this.toast('Could not update the year level.', 'error'));
+    } finally {
+      this.zone.run(() => (this.yearLevelSaving = null));
+    }
+
+  }
+
+  // ================= NOTIFICATIONS =================
+
+  get filteredActivity(): Activity[] {
+    const q = this.activitySearch.trim().toLowerCase();
+    return this.activity.filter((a) =>
+      (this.activityFilter === 'all' || a.type === this.activityFilter) &&
+      (!q || a.message.toLowerCase().includes(q))
+    );
+  }
+
+  get unseenActivity(): number {
+    return this.activity.filter((a) => this.isUnread(a)).length;
+  }
+
+  isUnread(a: Activity): boolean {
+    return !!this.uid && !a.readBy.includes(this.uid);
+  }
+
+  // Opening the panel clears the badge at once and marks every unread item as
+  // read for this administrator in Firestore, so they never count again.
+  toggleBell(): void {
+    if (this.showBell) {
+      this.closeBell();
+      return;
+    }
+
+    const unread = this.activity.filter((a) => this.isUnread(a));
+
+    this.freshIds = new Set(unread.map((a) => a.id));
+    this.showBell = true;
+
+    if (!unread.length) return;
+
+    // Optimistic: the badge drops to 0 before the write finishes.
+    unread.forEach((a) => (a.readBy = [...a.readBy, this.uid]));
+
+    this.markActivityRead(unread.map((a) => a.id));
+  }
+
+  // ================= ATTENDANCE AUDIT TRAIL =================
+  // Requests are attendanceReports; completed corrections are attendanceAudit
+  // entries (create-only). Administrators may decide any open request; a
+  // correction updates the record, the request and the audit trail in one batch.
+
+  private inRange(date: string): boolean {
+    return (!this.auditFrom || date >= this.auditFrom) && (!this.auditTo || date <= this.auditTo);
+  }
+
+  private matchesSubject(subjectId: string, code: string): boolean {
+    return this.auditSubject === 'All' || subjectId === this.auditSubject || code === this.subjects.find((s) => s.id === this.auditSubject)?.code;
+  }
+
+  get filteredRequests(): CorrectionRequest[] {
+    const q = this.auditSearch.trim().toLowerCase();
+    return this.corrRequests.filter((r) =>
+      (!q || r.studentName.toLowerCase().includes(q) || r.studentId.includes(q)) &&
+      this.matchesSubject(r.subjectId, r.subjectCode) &&
+      (this.auditStatus === 'All' || r.status === this.auditStatus) &&
+      this.inRange(r.classDate) &&
+      (this.auditUser === 'All' || [r.studentName, r.teacher, r.respondedByName, r.forwardedByName, r.approvedByName].includes(this.auditUser))
+    );
+  }
+
+  get filteredAudit(): AttendanceAuditEntry[] {
+    const q = this.auditSearch.trim().toLowerCase();
+    return this.auditEntries.filter((e) =>
+      (!q || e.studentName.toLowerCase().includes(q) || e.studentId.includes(q)) &&
+      this.matchesSubject(e.subjectId, e.subjectCode) &&
+      (this.auditStatus === 'All' || e.requestStatus === this.auditStatus) &&
+      this.inRange(e.classDate) &&
+      (this.auditUser === 'All' || [e.requestedByName, e.correctedByName, e.approvedByName].includes(this.auditUser))
+    );
+  }
+
+  // Everyone who requested, handled or approved something.
+  get auditUsers(): string[] {
+    const names = new Set<string>();
+    for (const r of this.corrRequests) [r.studentName, r.teacher, r.respondedByName, r.forwardedByName, r.approvedByName].forEach((n) => n && names.add(n));
+    for (const e of this.auditEntries) [e.requestedByName, e.correctedByName, e.approvedByName].forEach((n) => n && names.add(n));
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }
+
+  get openRequestCount(): number {
+    return this.corrRequests.filter((r) => isOpenReport(r.status)).length;
+  }
+
+  // Requests teachers sent to the administrators and still waiting.
+  get forwardedCount(): number {
+    return this.corrRequests.filter((r) => r.forwardedToAdmin && isOpenReport(r.status)).length;
+  }
+
+  get auditFiltersActive(): boolean {
+    return !!(this.auditSearch || this.auditFrom || this.auditTo) || this.auditSubject !== 'All' || this.auditStatus !== 'All' || this.auditUser !== 'All';
+  }
+
+  clearAuditFilters(): void {
+    this.auditSearch = '';
+    this.auditSubject = 'All';
+    this.auditStatus = 'All';
+    this.auditFrom = '';
+    this.auditTo = '';
+    this.auditUser = 'All';
+  }
+
+  requestClass(status: string): string {
+    return status.toLowerCase().replace(/\s+/g, '-');
+  }
+
+  auditFor(r: CorrectionRequest): AttendanceAuditEntry | undefined {
+    return this.auditEntries.find((e) => e.reportId === r.id);
+  }
+
+  openAdminReview(r: CorrectionRequest): void {
+    this.adminReview = r;
+    this.adminDecision = 'Approved';
+    this.adminCorrected = (r.correctedStatus as AttendanceStatus) || this.suggestCorrection(r);
+    this.adminReason = '';
+    this.adminReviewTouched = false;
+    this.adminReviewSaving = false;
+    this.adminConfirming = false;
+  }
+
+  closeAdminReview(): void {
+    if (this.adminReviewSaving) return;
+    this.adminReview = null;
+  }
+
+  setAdminDecision(d: AdminDecision): void {
+    this.adminDecision = d;
+    this.adminConfirming = false;
+  }
+
+  private suggestCorrection(r: CorrectionRequest): AttendanceStatus | '' {
+    const t = r.problemType.toLowerCase();
+    if (t.includes('absent but i was present') || t.includes('late but i was on time')) return 'Present';
+    if (t.includes('excused')) return 'Excused';
+    return '';
+  }
+
+  get adminReviewError(): string {
+    return this.adminReason.trim().length < 5 ? 'Write the reason for your decision (at least 5 characters). The student sees it.' : '';
+  }
+
+  async saveAdminReview(confirmed = false): Promise<void> {
+
+    const r = this.adminReview;
+    this.adminReviewTouched = true;
+    if (!r || this.adminReviewSaving || this.adminReviewError) return;
+
+    if (!isOpenReport(r.status)) {
+      this.toast('This request has already been decided.', 'error');
+      return;
+    }
+
+    if (this.adminDecision === 'Approved' && this.adminCorrected === 'Late') {
+      this.toast('Late needs an arrival time checked against the lateness rule — the subject teacher records it on the Attendance page.', 'error');
+      return;
+    }
+
+    const subject = this.subjects.find((s) => s.id === r.subjectId) ?? this.subjects.find((s) => s.code === r.subjectCode);
+    const correct = this.adminDecision === 'Approved' && !!this.adminCorrected && !!r.classDate;
+
+    if (correct && (!subject || !subject.studentUids.includes(r.uid))) {
+      this.toast('The student is no longer enrolled in this subject, so the record can\'t be corrected.', 'error');
+      return;
+    }
+
+    if (correct && !confirmed) {
+      this.adminConfirming = true;
+      return;
+    }
+
+    this.adminReviewSaving = true;
+    const reason = this.adminReason.trim();
+    const corrected = this.adminCorrected as AttendanceStatus;
+
+    try {
+
+      let originalStatus = '';
+      let recordExists = false;
+      const attendanceRef = correct ? doc(this.firestore, 'attendance', attendanceDocId(subject!.id, r.classDate, r.uid)) : null;
+
+      if (attendanceRef) {
+        const snap = await runInInjectionContext(this.injector, () => getDoc(attendanceRef));
+        recordExists = snap.exists();
+        originalStatus = recordExists ? (snap.data() as any).status ?? '' : '';
+        if (originalStatus === corrected) {
+          this.zone.run(() => {
+            this.adminReviewSaving = false;
+            this.adminConfirming = false;
+            this.toast(`The record is already ${corrected}. Choose "Don't change the record" to approve without a correction.`, 'error');
+          });
+          return;
+        }
+      }
+
+      await runInInjectionContext(this.injector, async () => {
+
+        const batch = writeBatch(this.firestore);
+        const auditRef = doc(collection(this.firestore, 'attendanceAudit'));
+
+        batch.update(doc(this.firestore, 'attendanceReports', r.id), {
+          status: this.adminDecision,
+          teacherResponse: reason,
+          correctedStatus: correct ? corrected : '',
+          respondedAt: serverTimestamp(),
+          respondedBy: this.uid,
+          respondedByName: this.adminName,
+          ...(this.adminDecision === 'Under Review' ? {} : { approvedBy: this.uid, approvedByName: this.adminName }),
+          responseHistory: arrayUnion({ status: this.adminDecision, response: reason, at: Timestamp.now(), byName: `${this.adminName} (administrator)` }),
+          ...(correct ? { auditId: auditRef.id } : {})
+        });
+
+        if (correct && attendanceRef && subject) {
+          batch.set(auditRef, {
+            attendanceId: attendanceRef.id,
+            reportId: r.id,
+            studentUid: r.uid,
+            studentName: r.studentName,
+            studentId: r.studentId,
+            subjectId: subject.id,
+            subjectCode: subject.code,
+            subjectName: subject.name,
+            teacherUid: subject.teacherUid,
+            classDate: r.classDate,
+            originalStatus,
+            correctedStatus: corrected,
+            reason,
+            requestedBy: r.uid,
+            requestedByName: r.studentName,
+            correctedBy: this.uid,
+            correctedByName: this.adminName,
+            correctedByRole: 'admin',
+            approvedBy: this.uid,
+            approvedByName: this.adminName,
+            requestStatus: 'Approved',
+            createdAt: serverTimestamp()
+          });
+          const change = {
+            status: corrected,
+            ...(corrected === 'Excused' ? {} : EMPTY_REASON),
+            lastCorrectionId: auditRef.id,
+            updatedAt: serverTimestamp(),
+            updatedBy: this.uid
+          };
+          if (recordExists) {
+            batch.update(attendanceRef, change);
+          } else {
+            batch.set(attendanceRef, {
+              subjectId: subject.id,
+              subjectCode: subject.code,
+              subjectName: subject.name,
+              teacherUid: subject.teacherUid,
+              teacherName: subject.teacherName,
+              studentUid: r.uid,
+              studentName: r.studentName,
+              studentId: r.studentId,
+              date: r.classDate,
+              ...change
+            });
+          }
+        }
+
+        this.logActivity(batch, 'correction', correct
+          ? `Corrected ${r.studentName}'s ${r.subjectCode} attendance (${r.classDate}): ${originalStatus || 'not recorded'} → ${corrected}.`
+          : `${this.adminDecision === 'Under Review' ? 'Marked under review' : this.adminDecision}: ${r.studentName}'s ${r.subjectCode} correction request (${r.classDate}).`);
+
+        await batch.commit();
+      });
+
+      this.notifyCorrection(r, this.adminDecision, reason, correct ? corrected : '');
+
+      this.zone.run(() => {
+        this.adminReviewSaving = false;
+        this.adminConfirming = false;
+        this.adminReview = null;
+        this.toast(correct
+          ? `Correction saved: ${originalStatus || 'not recorded'} → ${corrected}. Recorded in the audit trail.`
+          : `Request marked as ${this.adminDecision}. The student and teacher were notified.`, 'success');
+      });
+
+    } catch (error) {
+      console.error('ADMIN CORRECTION ERROR:', error);
+      this.zone.run(() => {
+        this.adminReviewSaving = false;
+        this.adminConfirming = false;
+        this.toast('Could not save. The record may have changed or the request was already decided — reopen it and try again.', 'error');
+      });
+    }
+
+  }
+
+  // Tells the student (and the subject teacher) about an administrator decision.
+  private async notifyCorrection(r: CorrectionRequest, status: string, reason: string, corrected: string): Promise<void> {
+    const n = r.responseCount + 1;
+    const summary = reason.length > 140 ? reason.slice(0, 137) + '…' : reason;
+    try {
+      await runInInjectionContext(this.injector, async () => {
+        await setDoc(doc(this.firestore, 'notifications', `response_${r.id}_${n}`), {
+          type: 'reportResponse', targetUid: r.uid, targetRole: 'student', reportId: r.id,
+          subjectId: r.subjectId, subjectCode: r.subjectCode, status, teacherName: this.adminName,
+          title: `Report ${status.toLowerCase()} · ${r.subjectCode}`,
+          message: `${this.adminName} (administrator) reviewed your ${r.subjectCode} attendance report for ${r.classDate}: "${summary}" — status: ${status}.` +
+            (corrected ? ` Correction completed: your attendance was changed to ${corrected}.` : ''),
+          read: false, createdAt: serverTimestamp(), createdBy: this.uid
+        });
+        if (r.teacherUid) {
+          await setDoc(doc(this.firestore, 'notifications', `resolved_${r.id}_${n}`), {
+            type: 'reportResolved', targetUid: r.teacherUid, targetRole: 'teacher', reportId: r.id, subjectId: r.subjectId,
+            title: `Correction request ${status.toLowerCase()} · ${r.subjectCode}`,
+            message: `${this.adminName} (administrator) marked ${r.studentName}'s request for ${r.classDate} as ${status}.` +
+              (corrected ? ` The record was changed to ${corrected}.` : ''),
+            read: false, createdAt: serverTimestamp(), createdBy: this.uid
+          });
+        }
+      });
+    } catch (error) {
+      console.error('CORRECTION NOTIFICATION ERROR:', error);
+      this.toast('Decision saved, but a notification could not be sent.', 'error');
+    }
+  }
+
+  // ================= CHAT SUPPORT =================
+
+  get filteredChats(): ChatDoc[] {
+    const q = this.chatSearch.trim().toLowerCase();
+    return this.chats.filter((c) =>
+      (this.chatFilter === 'all' || this.handlerOf(c) === this.chatFilter) &&
+      (!q || c.studentName.toLowerCase().includes(q) || c.studentId.includes(q) ||
+        c.subjectCode.toLowerCase().includes(q) || c.teacherName.toLowerCase().includes(q))
+    );
+  }
+
+  get escalatedCount(): number {
+    return this.chats.filter((c) => this.handlerOf(c) === 'teacher').length;
+  }
+
+  get adminCount(): number {
+    return this.chats.filter((c) => this.handlerOf(c) === 'admin').length;
+  }
+
+  // Student messages waiting for an administrator.
+  get adminUnread(): number {
+    return this.chats.reduce((sum, c) => sum + (this.handlerOf(c) === 'admin' ? c.unreadAdmin : 0), 0);
+  }
+
+  handlerOf(c: ChatDoc): ChatHandler {
+    return chatHandler(c, this.botEnabled);
+  }
+
+  get activeChat(): ChatDoc | undefined {
+    return this.chats.find((c) => c.id === this.activeChatId);
+  }
+
+  openChat(chatId: string): void {
+    if (this.activeChatId === chatId) return;
+    this.unsubChatMessages?.();
+    this.chatMessages = [];
+    this.activeChatId = chatId;
+    this.unsubChatMessages = this.chatService.watchMessages(chatId, (m) => {
+      this.chatMessages = m;
+      const chat = this.activeChat;
+      if (chat?.unreadAdmin && this.section === 'chat') this.chatService.markRead(chat.id, 'unreadAdmin').catch(() => {});
+    });
+  }
+
+  // Manual mode: with the assistant off, administrators answer every conversation
+  // that isn't with a teacher. Turning it back on resumes automated replies.
+  toggleBot(): void {
+    const next = !this.botEnabled;
+    this.askConfirm({
+      title: next ? 'Turn the chatbot on?' : 'Turn the chatbot off?',
+      message: next
+        ? 'The Attendance Assistant will answer students again. Conversations you took over stay with you until you return them.'
+        : 'Manual mode: the Attendance Assistant stops replying and administrators answer students directly. Conversations with teachers are not affected.',
+      confirmLabel: next ? 'Turn on' : 'Turn off',
+      danger: false,
+      action: async () => {
+        this.botSaving = true;
+        try {
+          await this.chatService.setBotEnabled(next, this.uid);
+          this.chatService.logForAdmin(this.uid, this.adminName, '', `${this.adminName} turned the Chat Support chatbot ${next ? 'ON' : 'OFF'}.`);
+          this.zone.run(() => {
+            this.botSaving = false;
+            this.toast(next ? 'Chatbot is on.' : 'Chatbot is off — manual administrator mode.', 'success');
+          });
+        } catch (error) {
+          console.error('CHATBOT TOGGLE ERROR:', error);
+          this.zone.run(() => {
+            this.botSaving = false;
+            this.toast('Could not change the chatbot setting.', 'error');
+          });
+        }
+      }
+    });
+  }
+
+  // Take over one conversation: the assistant (or teacher) stops replying to it.
+  async takeOver(c: ChatDoc): Promise<void> {
+    await this.adminPost(c, `${this.adminName} (administrator) has joined this conversation and will reply here.`,
+      { handledBy: 'admin', adminUid: this.uid, adminName: this.adminName, takenOverAt: serverTimestamp() },
+      `${this.adminName} took over ${c.studentName}'s conversation (${c.studentId}).`);
+  }
+
+  // Hand it back to whoever had it before (teacher, assistant, or manual mode).
+  async release(c: ChatDoc): Promise<void> {
+    const back = c.status === 'escalated' ? (c.teacherName || 'the teacher') : this.botEnabled ? 'the Attendance Assistant' : 'the administrators';
+    await this.adminPost(c, `${this.adminName} has returned this conversation to ${back}.`,
+      { handledBy: '', adminUid: '', adminName: '' },
+      `${this.adminName} returned ${c.studentName}'s conversation to ${back}.`);
+  }
+
+  sendAdminChat(text: string): void {
+    const c = this.activeChat;
+    if (!c || this.handlerOf(c) !== 'admin') return;
+    this.adminPost(c, text, {}, '', true);
+  }
+
+  private async adminPost(c: ChatDoc, text: string, update: Record<string, any>, log: string, notify = false): Promise<void> {
+    if (this.adminSending) return;
+    this.adminSending = true;
+    try {
+      await this.chatService.post(c.id, this.uid, [{ sender: 'admin', senderName: this.adminName, text }], {
+        ...update,
+        unreadAdmin: 0,
+        unreadStudent: this.chatService.unreadIncrement()
+      });
+      if (notify) {
+        this.chatService.notify(`chat_${c.id}_student`, {
+          type: 'chatReply', targetUid: c.studentUid, targetRole: 'student', chatId: c.id, subjectId: c.subjectId,
+          title: `Chat Support · ${this.adminName} replied`,
+          message: `"${text.slice(0, 160)}"`,
+          createdBy: this.uid
+        });
+      }
+      if (log) this.chatService.logForAdmin(this.uid, this.adminName, c.id, log);
+      this.zone.run(() => (this.adminSending = false));
+    } catch (error) {
+      console.error('ADMIN CHAT ERROR:', error);
+      this.zone.run(() => {
+        this.adminSending = false;
+        this.toast('Message not sent. Please try again.', 'error');
+      });
+    }
+  }
+
+  // Clicking chat activity in the bell opens that conversation.
+  openActivity(a: Activity): void {
+    if (a.reportId) {
+      this.closeBell();
+      this.go('audit');
+      this.auditTab = 'requests';
+      const r = this.corrRequests.find((x) => x.id === a.reportId);
+      if (r) this.openAdminReview(r);
+      return;
+    }
+    if (!a.chatId) return;
+    this.closeBell();
+    this.go('chat');
+    this.openChat(a.chatId);
+  }
+
+  closeBell(): void {
+    this.showBell = false;
+    this.freshIds = new Set();
+  }
+
+  private async markActivityRead(ids: string[]): Promise<void> {
+    try {
+      await runInInjectionContext(this.injector, async () => {
+        // Firestore batches hold up to 500 writes.
+        for (let i = 0; i < ids.length; i += 450) {
+          const batch = writeBatch(this.firestore);
+          ids.slice(i, i + 450).forEach((id) =>
+            batch.update(doc(this.firestore, 'adminActivity', id), { readBy: arrayUnion(this.uid) })
+          );
+          await batch.commit();
+        }
+      });
+    } catch (error) {
+      console.error('MARK ACTIVITY READ ERROR:', error);
+      this.toast('Could not sync notification status. It will retry next time you open the bell.', 'error');
+    }
+  }
+
+  private logActivity(batch: any, type: string, message: string): void {
+    batch.set(doc(collection(this.firestore, 'adminActivity')), {
+      type,
+      message,
+      actorUid: this.uid,
+      actorName: this.adminName,
+      readBy: [],
+      createdAt: serverTimestamp()
+    });
+  }
+
+  // ================= SHARED UI =================
+
+  askConfirm(dialog: ConfirmDialog): void {
+    this.confirm = dialog;
+    this.confirmBusy = false;
+  }
+
+  cancelConfirm(): void {
+    if (!this.confirmBusy) this.confirm = null;
+  }
+
+  async runConfirm(): Promise<void> {
+    if (!this.confirm || this.confirmBusy) return;
+    this.confirmBusy = true;
+    try {
+      await this.confirm.action();
+      this.zone.run(() => (this.confirm = null));
+    } catch (error) {
+      console.error('ADMIN ACTION ERROR:', error);
+      this.zone.run(() => this.toast('Something went wrong. Nothing was changed — please try again.', 'error'));
+    } finally {
+      this.zone.run(() => (this.confirmBusy = false));
+    }
+  }
+
+  go(section: Section): void {
+    this.section = section;
+    this.sidebarOpen = false;
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await signOut(this.auth);
+      this.zone.run(() => this.router.navigate(['/admin-login']));
+    } catch (error) {
+      console.error('LOGOUT ERROR:', error);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.confirm) this.cancelConfirm();
+    else if (this.showBell) this.closeBell();
+    else if (this.showSlotForm) this.closeSlotForm();
+    else if (this.showSubjectForm) this.closeSubjectForm();
+    else this.sidebarOpen = false;
+  }
+
+  toast(message: string, type: 'success' | 'error'): void {
+    this.zone.run(() => {
+      this.toastMessage = message;
+      this.toastType = type;
+      this.showToast = true;
+      if (this.toastTimer) clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => (this.showToast = false), 3600);
+    });
+  }
+
+  statusLabel(status: SubjectStatus): string {
+    return status === 'published' ? 'Published' : status === 'archived' ? 'Archived' : 'Draft';
+  }
+
+  activityIcon(type: string): string {
+    return type === 'assignment' ? '👩‍🏫' : type === 'enrollment' ? '🎓' : type === 'subject' ? '📘' : type === 'schedule' ? '🗓️' : type === 'chat' ? '💬' : type === 'correction' ? '🛠️' : '🔔';
+  }
+
+}

@@ -1,184 +1,143 @@
 <div class="profile-page">
 
+  <!-- ================= SIDEBAR (same look as the dashboard) ================= -->
+
   <aside class="profile-sidebar">
 
-    <div class="photo-wrapper" (click)="openPhotoModal()">
-
-      <img *ngIf="photoURL && isImageProfile()" [src]="photoURL" class="profile-photo">
-
-      <div *ngIf="photoURL && !isImageProfile()" class="emoji-photo">
-        {{ photoURL }}
+    <div class="brand">
+      <div class="brand-mark">✓</div>
+      <div>
+        <h1>Student Portal</h1>
+        <p>My Profile</p>
       </div>
+    </div>
 
-      <div *ngIf="!photoURL" class="empty-photo">
-        👤
-      </div>
+    <div class="side-card">
 
-      <div class="camera-badge">
-        📷
+      <button class="photo-wrapper" (click)="openPhotoModal()" aria-label="Change profile photo">
+        <img *ngIf="photoURL && isImageProfile()" [src]="photoURL" class="profile-photo" alt="Profile photo">
+        <span *ngIf="photoURL && !isImageProfile()" class="emoji-photo">{{ photoURL }}</span>
+        <span *ngIf="!photoURL" class="empty-photo">{{ (fullName || 'S').charAt(0) }}</span>
+        <span class="camera-badge">📷</span>
+      </button>
+
+      <h2>{{ fullName || 'Student' }}</h2>
+      <p class="student-id">{{ studentId || 'No Student ID' }}</p>
+
+      <div class="side-actions">
+        <button class="side-btn" (click)="openProfileView()">👤 View Profile</button>
+        <button class="side-btn" (click)="openAvatarModal()">😊 Choose Avatar</button>
       </div>
 
     </div>
 
-    <h2>{{ fullName || 'Resident' }}</h2>
-    <p class="username">@{{ username || 'resident' }}</p>
-
-    <button class="view-btn" (click)="openProfileView()">
-      👤 View Profile
-    </button>
-
-    <button class="avatar-btn" (click)="openAvatarModal()">
-      ☺ Add Avatar
-    </button>
-
-    <div class="info">
-      <p><strong>Email:</strong> {{ email || 'Not set' }}</p>
-      <p><strong>Zone:</strong> {{ zone || 'Not set' }}</p>
-      <p><strong>Gender:</strong> {{ gender || 'Not set' }}</p>
-    </div>
-
-    <button class="back-btn" (click)="goHome()">
-      ← Back Home
-    </button>
+    <button class="back-btn" (click)="goHome()">← Back Home</button>
 
   </aside>
 
+  <!-- ================= MAIN ================= -->
+
   <main class="profile-main">
 
-    <div class="tabs">
+    <header class="page-head">
+      <div>
+        <span class="eyebrow">Account</span>
+        <h2>Information Settings</h2>
+        <p>View your account information and update your login details.</p>
+      </div>
+    </header>
 
-      <button [class.active]="activeTab === 'history'"
-              (click)="setTab('history')">
-        📋 User History
-      </button>
+    <section class="card">
 
-      <button [class.active]="activeTab === 'settings'"
-              (click)="setTab('settings')">
-        ⚙ Information Settings
-      </button>
-
-    </div>
-
-    <section class="history-card" *ngIf="activeTab === 'history'">
-
-      <div class="section-title">
-        <span>📋</span>
-        <h1>Report History</h1>
+      <div class="card-head">
+        <h3>Personal information</h3>
+        <span class="readonly-tag">🔒 Managed by the school</span>
       </div>
 
-      <div class="filter-row">
+      <div class="info-grid">
 
-        <select [(ngModel)]="selectedMonth" (change)="applyFilter()">
-          <option *ngFor="let month of months" [value]="month">
-            {{ month }}
-          </option>
-        </select>
+        <div class="info-item">
+          <span class="info-icon">👤</span>
+          <div>
+            <label>Full Name</label>
+            <p>{{ fullName || 'Not set' }}</p>
+          </div>
+        </div>
 
-        <select [(ngModel)]="selectedYear" (change)="applyFilter()">
-          <option *ngFor="let year of years" [value]="year">
-            {{ year }}
-          </option>
-        </select>
+        <div class="info-item">
+          <span class="info-icon">🪪</span>
+          <div>
+            <label>Student ID</label>
+            <p>{{ studentId || 'Not set' }}</p>
+          </div>
+        </div>
 
-      </div>
+        <div class="info-item">
+          <span class="info-icon">✉️</span>
+          <div>
+            <label>Gmail</label>
+            <p class="break">{{ email || 'Not set' }}</p>
+          </div>
+        </div>
 
-      <div class="table-wrapper" *ngIf="filteredReports.length > 0">
+        <div class="info-item">
+          <span class="info-icon">⚧</span>
+          <div>
+            <label>Gender</label>
+            <p>{{ gender || 'Not set' }}</p>
+          </div>
+        </div>
 
-        <table>
-
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Summary</th>
-              <th>Status</th>
-              <th>Collection / Action Date</th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            <tr *ngFor="let report of filteredReports">
-
-              <td>{{ report.reportDate }}</td>
-
-              <td>
-                {{ report.reportType }} - {{ report.reason }}
-              </td>
-
-              <td>
-                <span class="status-badge"
-                      [class.pending]="report.status === 'Pending'"
-                      [class.approved]="report.status === 'Approved'"
-                      [class.rejected]="report.status === 'Rejected'">
-                  {{ report.status }}
-                </span>
-              </td>
-
-              <td>{{ report.collectionDate }}</td>
-
-            </tr>
-
-          </tbody>
-
-        </table>
-
-      </div>
-
-      <div class="empty-history" *ngIf="filteredReports.length === 0">
-        No report found for the selected month and year.
       </div>
 
     </section>
 
-    <section class="settings-card" *ngIf="activeTab === 'settings'">
+    <section class="card">
 
-      <div class="section-title">
-        <span>⚙️</span>
-        <h1>Information Settings</h1>
+      <div class="card-head">
+        <h3>Profile photo</h3>
       </div>
 
-      <p class="settings-subtitle">
-        View your account information and update your login credentials.
-      </p>
-
-      <div class="settings-grid">
-
-        <div class="settings-info">
-          <label>Full Name</label>
-          <p>{{ fullName || 'Not set' }}</p>
+      <div class="photo-row">
+        <div class="photo-mini">
+          <img *ngIf="photoURL && isImageProfile()" [src]="photoURL" alt="">
+          <span *ngIf="photoURL && !isImageProfile()">{{ photoURL }}</span>
+          <span *ngIf="!photoURL" class="initial">{{ (fullName || 'S').charAt(0) }}</span>
         </div>
-
-        <div class="settings-info">
-          <label>Username</label>
-          <p>{{ username || 'Not set' }}</p>
+        <p>Upload a photo or pick an avatar. It appears on your dashboard.</p>
+        <div class="row-actions">
+          <button class="btn ghost" (click)="openAvatarModal()">Choose Avatar</button>
+          <button class="btn primary" (click)="openPhotoModal()">Change Photo</button>
         </div>
-
-        <div class="settings-info">
-          <label>Gmail</label>
-          <p>{{ email || 'Not set' }}</p>
-        </div>
-
-        <div class="settings-info">
-          <label>Zone</label>
-          <p>{{ zone || 'Not set' }}</p>
-        </div>
-
-        <div class="settings-info">
-          <label>Gender</label>
-          <p>{{ gender || 'Not set' }}</p>
-        </div>
-
       </div>
 
-      <div class="settings-actions">
+    </section>
 
-        <button class="email-btn" (click)="openEmailModal()">
-          ✉ Change Gmail
-        </button>
+    <section class="card">
 
-        <button class="password-btn" (click)="openPasswordModal()">
-          🔒 Change Password
-        </button>
+      <div class="card-head">
+        <h3>Login & security</h3>
+      </div>
+
+      <div class="security-list">
+
+        <div class="security-item">
+          <span class="info-icon">✉️</span>
+          <div class="grow">
+            <strong>Gmail</strong>
+            <p class="break">{{ email || 'Not set' }}</p>
+          </div>
+          <button class="btn ghost" (click)="openEmailModal()">Change Gmail</button>
+        </div>
+
+        <div class="security-item">
+          <span class="info-icon">🔒</span>
+          <div class="grow">
+            <strong>Password</strong>
+            <p>Use a password you don't use anywhere else.</p>
+          </div>
+          <button class="btn ghost" (click)="openPasswordModal()">Change Password</button>
+        </div>
 
       </div>
 
@@ -188,143 +147,178 @@
 
 </div>
 
-<div class="modal-overlay" *ngIf="showProfileViewModal">
+<!-- ================= VIEW PROFILE ================= -->
 
-  <div class="profile-view-modal">
+<div class="modal-overlay" *ngIf="showProfileViewModal" (click)="closeProfileView()">
 
-    <button class="modal-close" (click)="closeProfileView()">×</button>
+  <div class="modal profile-view-modal" (click)="$event.stopPropagation()">
+
+    <button class="modal-close" (click)="closeProfileView()" aria-label="Close">×</button>
 
     <div class="modal-profile-photo">
-      <img *ngIf="photoURL && isImageProfile()" [src]="photoURL">
+      <img *ngIf="photoURL && isImageProfile()" [src]="photoURL" alt="">
       <span *ngIf="photoURL && !isImageProfile()">{{ photoURL }}</span>
-      <span *ngIf="!photoURL">👤</span>
+      <span *ngIf="!photoURL" class="initial">{{ (fullName || 'S').charAt(0) }}</span>
     </div>
 
-    <h2>{{ fullName || 'Resident' }}</h2>
-    <p>@{{ username || 'resident' }}</p>
+    <h2>{{ fullName || 'Student' }}</h2>
+    <p class="muted">{{ studentId || 'No Student ID' }}</p>
 
     <div class="modal-info">
-      <p><strong>Email:</strong> {{ email || 'Not set' }}</p>
-      <p><strong>Zone:</strong> {{ zone || 'Not set' }}</p>
-      <p><strong>Gender:</strong> {{ gender || 'Not set' }}</p>
+      <div><span>Gmail</span><b class="break">{{ email || 'Not set' }}</b></div>
+      <div><span>Gender</span><b>{{ gender || 'Not set' }}</b></div>
     </div>
 
   </div>
 
 </div>
 
-<div class="modal-overlay" *ngIf="showPhotoModal">
+<!-- ================= PHOTO ================= -->
 
-  <div class="photo-modal">
+<div class="modal-overlay" *ngIf="showPhotoModal" (click)="closePhotoModal()">
+
+  <div class="modal" (click)="$event.stopPropagation()">
+
+    <button class="modal-close" (click)="closePhotoModal()" aria-label="Close">×</button>
 
     <h2>Profile Photo</h2>
-    <p>Upload a profile photo or remove your current one.</p>
+    <p class="muted">Upload a profile photo or remove your current one.</p>
 
     <div class="preview">
-      <img *ngIf="selectedPhoto" [src]="selectedPhoto">
-      <img *ngIf="!selectedPhoto && photoURL && isImageProfile()" [src]="photoURL">
-
-      <div *ngIf="!selectedPhoto && photoURL && !isImageProfile()" class="preview-empty">
-        {{ photoURL }}
-      </div>
-
-      <div *ngIf="!selectedPhoto && !photoURL" class="preview-empty">
-        👤
-      </div>
+      <img *ngIf="selectedPhoto" [src]="selectedPhoto" alt="New photo preview">
+      <img *ngIf="!selectedPhoto && photoURL && isImageProfile()" [src]="photoURL" alt="Current photo">
+      <span *ngIf="!selectedPhoto && photoURL && !isImageProfile()" class="preview-empty">{{ photoURL }}</span>
+      <span *ngIf="!selectedPhoto && !photoURL" class="preview-empty initial">{{ (fullName || 'S').charAt(0) }}</span>
     </div>
 
-    <input type="file" accept="image/*" (change)="selectPhoto($event)">
+    <label class="file-pick">
+      <input type="file" accept="image/*" (change)="selectPhoto($event)">
+      <span>📁 {{ selectedPhoto ? 'Choose a different image' : 'Choose an image' }}</span>
+      <small>JPG or PNG, up to 700 KB</small>
+    </label>
 
     <div class="modal-actions">
-      <button class="update" (click)="askUpdatePhoto()">Update Photo</button>
-      <button class="remove" (click)="askRemovePhoto()">Remove Photo</button>
-      <button class="cancel" (click)="closePhotoModal()">Cancel</button>
+      <button class="btn danger-ghost" (click)="askRemovePhoto()" [disabled]="!photoURL">Remove Photo</button>
+      <button class="btn ghost" (click)="closePhotoModal()">Cancel</button>
+      <button class="btn primary" (click)="askUpdatePhoto()" [disabled]="!selectedPhoto">Update Photo</button>
     </div>
 
   </div>
 
 </div>
 
-<div class="modal-overlay" *ngIf="showAvatarModal">
+<!-- ================= AVATAR ================= -->
 
-  <div class="avatar-modal">
+<div class="modal-overlay" *ngIf="showAvatarModal" (click)="closeAvatarModal()">
+
+  <div class="modal" (click)="$event.stopPropagation()">
+
+    <button class="modal-close" (click)="closeAvatarModal()" aria-label="Close">×</button>
 
     <h2>Choose Avatar</h2>
-    <p>Select one avatar for your account.</p>
+    <p class="muted">Select one avatar for your account.</p>
 
     <div class="avatar-grid">
       <button *ngFor="let avatar of avatarChoices"
               [class.selected-avatar]="selectedAvatar === avatar"
-              (click)="chooseAvatar(avatar)">
+              (click)="chooseAvatar(avatar)"
+              [attr.aria-label]="'Avatar ' + avatar">
         {{ avatar }}
       </button>
     </div>
 
     <div class="modal-actions">
-      <button class="update" (click)="askSaveAvatar()">Save Avatar</button>
-      <button class="remove" (click)="askRemovePhoto()">Remove Avatar</button>
-      <button class="cancel" (click)="closeAvatarModal()">Cancel</button>
+      <button class="btn danger-ghost" (click)="askRemovePhoto()" [disabled]="!photoURL">Remove Avatar</button>
+      <button class="btn ghost" (click)="closeAvatarModal()">Cancel</button>
+      <button class="btn primary" (click)="askSaveAvatar()" [disabled]="!selectedAvatar">Save Avatar</button>
     </div>
 
   </div>
 
 </div>
 
-<div class="modal-overlay" *ngIf="showEmailModal">
+<!-- ================= CHANGE GMAIL ================= -->
 
-  <div class="change-modal">
+<div class="modal-overlay" *ngIf="showEmailModal" (click)="closeEmailModal()">
+
+  <div class="modal" (click)="$event.stopPropagation()">
+
+    <button class="modal-close" (click)="closeEmailModal()" aria-label="Close">×</button>
 
     <h2>Change Gmail</h2>
-    <p>Your Gmail will update in Firebase Authentication and Firestore.</p>
+    <p class="muted">Your Gmail will update in Firebase Authentication and your student record.</p>
 
-    <input [(ngModel)]="newEmail" placeholder="Enter new Gmail">
+    <label class="field">
+      <span>New Gmail</span>
+      <input [(ngModel)]="newEmail" type="email" placeholder="e.g. juan.delacruz@gmail.com">
+    </label>
 
     <div class="modal-actions">
-      <button class="update" (click)="askChangeEmail()">Save Gmail</button>
-      <button class="cancel" (click)="closeEmailModal()">Cancel</button>
+      <button class="btn ghost" (click)="closeEmailModal()">Cancel</button>
+      <button class="btn primary" (click)="askChangeEmail()">Save Gmail</button>
     </div>
 
   </div>
 
 </div>
 
-<div class="modal-overlay" *ngIf="showPasswordModal">
+<!-- ================= CHANGE PASSWORD ================= -->
 
-  <div class="change-modal">
+<div class="modal-overlay" *ngIf="showPasswordModal" (click)="closePasswordModal()">
+
+  <div class="modal" (click)="$event.stopPropagation()">
+
+    <button class="modal-close" (click)="closePasswordModal()" aria-label="Close">×</button>
 
     <h2>Change Password</h2>
-    <p>Enter and confirm your new password.</p>
+    <p class="muted">Enter and confirm your new password.</p>
 
-    <input [(ngModel)]="newPassword" type="password" placeholder="New Password">
-    <input [(ngModel)]="confirmPassword" type="password" placeholder="Confirm Password">
+    <label class="field">
+      <span>New password</span>
+      <input [(ngModel)]="newPassword" type="password" placeholder="At least 6 characters">
+    </label>
+
+    <label class="field">
+      <span>Confirm password</span>
+      <input [(ngModel)]="confirmPassword" type="password" placeholder="Re-enter new password">
+    </label>
 
     <div class="modal-actions">
-      <button class="update" (click)="askChangePassword()">Save Password</button>
-      <button class="cancel" (click)="closePasswordModal()">Cancel</button>
+      <button class="btn ghost" (click)="closePasswordModal()">Cancel</button>
+      <button class="btn primary" (click)="askChangePassword()">Save Password</button>
     </div>
 
   </div>
 
 </div>
+
+<!-- ================= CONFIRM ================= -->
 
 <div class="confirm-overlay" *ngIf="showConfirmModal">
 
-  <div class="confirm-box">
+  <div class="modal confirm-box">
 
     <div class="confirm-icon">?</div>
 
     <h2>{{ confirmTitle }}</h2>
-    <p>{{ confirmMessage }}</p>
+    <p class="muted">{{ confirmMessage }}</p>
 
-    <div class="confirm-actions">
-      <button class="yes" (click)="runConfirm()">Yes, Continue</button>
-      <button class="no" (click)="closeConfirm()">Cancel</button>
+    <div class="modal-actions center">
+      <button class="btn ghost" (click)="closeConfirm()" [disabled]="saving">Cancel</button>
+      <button class="btn primary" (click)="runConfirm()" [disabled]="saving">
+        <span class="spinner" *ngIf="saving"></span>
+        {{ saving ? 'Saving…' : 'Yes, Continue' }}
+      </button>
     </div>
 
   </div>
 
 </div>
 
-<div class="toast" *ngIf="showToast" [class.error]="toastType === 'error'">
-  {{ toastMessage }}
+<!-- ================= TOAST ================= -->
+
+<div class="toast" *ngIf="showToast" [class.error]="toastType === 'error'" role="status">
+  <span class="toast-icon">{{ toastType === 'error' ? '!' : '✓' }}</span>
+  <span>{{ toastMessage }}</span>
+  <button (click)="closeToast()" aria-label="Close">×</button>
 </div>

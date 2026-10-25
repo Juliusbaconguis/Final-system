@@ -42,3 +42,6 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Local test logins (real accounts on the live Firebase project)
+TEST_ACCOUNTS.md

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, EnvironmentInjector, runInInjectionContext } from '@angular/core';
+import { Component, OnInit, OnDestroy, NgZone, inject, EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -13,11 +13,13 @@ import {
   Firestore,
   doc,
   onSnapshot,
-  updateDoc,
-  collection,
-  query,
-  where
+  updateDoc
 } from '@angular/fire/firestore';
+
+import { AuthService } from '../../../services/auth.service';
+
+// Photos are stored inline on the users/{uid} record, which Firestore caps at 1 MB.
+const MAX_PHOTO_BYTES = 700 * 1024;
 
 @Component({
   standalone: true,
@@ -25,32 +27,24 @@ import {
   templateUrl: './profile.html',
   styleUrls: ['./profile.css']
 })
-export class Profile implements OnInit {
+export class Profile implements OnInit, OnDestroy {
 
   private injector = inject(EnvironmentInjector);
-
-  activeTab = 'history';
+  private zone = inject(NgZone);
+  private authService = inject(AuthService);
+  private unsubscribeProfile: (() => void) | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   fullName = '';
   username = '';
+  studentId = '';
   email = '';
-  zone = '';
   gender = '';
   photoURL = '';
   uid = '';
 
-  reports: any[] = [];
-  filteredReports: any[] = [];
-
-  selectedMonth = 'All';
-  selectedYear = 'All';
-
-  months = [
-    'All', 'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-
-  years: string[] = ['All'];
+  // True while a confirmed action is waiting for Firebase.
+  saving = false;
 
   showProfileViewModal = false;
   showPhotoModal = false;
@@ -90,121 +84,37 @@ export class Profile implements OnInit {
     this.loadProfile();
   }
 
-  loadProfile() {
-    const user = this.auth.currentUser;
+  async loadProfile() {
+    const user = await this.authService.waitForUser();
 
     if (!user) {
-      this.router.navigate(['/login']);
+      this.zone.run(() => this.router.navigate(['/login']));
       return;
     }
 
     this.uid = user.uid;
 
-    runInInjectionContext(this.injector, () => {
+    this.unsubscribeProfile = runInInjectionContext(this.injector, () => {
       const userRef = doc(this.firestore, 'users', user.uid);
 
-      onSnapshot(userRef, (snap) => {
+      return onSnapshot(userRef, (snap) => {
         if (snap.exists()) {
           const data: any = snap.data();
 
           this.fullName = data.fullName || '';
           this.username = data.username || '';
+          this.studentId = data.studentId || data.username || '';
           this.email = data.email || user.email || '';
-          this.zone = data.zone || '';
           this.gender = data.gender || '';
           this.photoURL = data.photoURL || '';
         }
       });
-
-      this.loadReports();
     });
   }
 
-  loadReports() {
-    runInInjectionContext(this.injector, () => {
-      const reportsRef = collection(this.firestore, 'reports');
-      const q = query(reportsRef, where('uid', '==', this.uid));
-
-      onSnapshot(q, (snapshot) => {
-        this.reports = snapshot.docs
-          .map(docSnap => {
-            const data: any = docSnap.data();
-            const dateObj = this.getDateObject(data.createdAt);
-
-            return {
-              id: docSnap.id,
-              ...data,
-              reportDateObject: dateObj,
-              reportDate: this.formatDate(data.createdAt),
-              reportMonth: dateObj ? dateObj.toLocaleString('en-US', { month: 'long' }) : 'No month',
-              reportYear: dateObj ? String(dateObj.getFullYear()) : 'No year',
-              collectionDate: data.collectionDate ? this.formatDate(data.collectionDate) : 'Waiting for admin'
-            };
-          })
-          .sort((a, b) => {
-            const aTime = a.reportDateObject ? a.reportDateObject.getTime() : 0;
-            const bTime = b.reportDateObject ? b.reportDateObject.getTime() : 0;
-            return bTime - aTime;
-          });
-
-        this.buildYears();
-        this.applyFilter();
-      });
-    });
-  }
-
-  getDateObject(dateValue: any) {
-    if (!dateValue) return null;
-    if (dateValue.toDate) return dateValue.toDate();
-    return new Date(dateValue);
-  }
-
-  formatDate(dateValue: any) {
-    const date = this.getDateObject(dateValue);
-
-    if (!date) return 'No date';
-
-    return date.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  }
-
-  buildYears() {
-    const uniqueYears = Array.from(
-      new Set(
-        this.reports
-          .map(report => report.reportYear)
-          .filter(year => year && year !== 'No year')
-      )
-    );
-
-    uniqueYears.sort((a, b) => Number(b) - Number(a));
-
-    this.years = ['All', ...uniqueYears];
-
-    if (!this.years.includes(this.selectedYear)) {
-      this.selectedYear = 'All';
-    }
-  }
-
-  applyFilter() {
-    this.filteredReports = this.reports.filter(report => {
-      const monthMatch =
-        this.selectedMonth === 'All' ||
-        report.reportMonth === this.selectedMonth;
-
-      const yearMatch =
-        this.selectedYear === 'All' ||
-        report.reportYear === this.selectedYear;
-
-      return monthMatch && yearMatch;
-    });
-  }
-
-  setTab(tab: string) {
-    this.activeTab = tab;
+  ngOnDestroy() {
+    this.unsubscribeProfile?.();
+    if (this.toastTimer) clearTimeout(this.toastTimer);
   }
 
   isImageProfile() {
@@ -233,6 +143,18 @@ export class Profile implements OnInit {
     const file = event.target.files[0];
 
     if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      event.target.value = '';
+      this.toast('Please choose an image file (JPG, PNG, etc.)', 'error');
+      return;
+    }
+
+    if (file.size > MAX_PHOTO_BYTES) {
+      event.target.value = '';
+      this.toast(`Photo is too large. Please use an image under ${Math.round(MAX_PHOTO_BYTES / 1024)} KB.`, 'error');
+      return;
+    }
 
     const reader = new FileReader();
 
@@ -265,7 +187,7 @@ export class Profile implements OnInit {
     }
 
     try {
-      await updateDoc(doc(this.firestore, 'users', user.uid), {
+      await this.saveUser(user.uid, {
         photoURL: this.selectedPhoto
       });
 
@@ -316,7 +238,7 @@ export class Profile implements OnInit {
     }
 
     try {
-      await updateDoc(doc(this.firestore, 'users', user.uid), {
+      await this.saveUser(user.uid, {
         photoURL: this.selectedAvatar
       });
 
@@ -345,7 +267,7 @@ export class Profile implements OnInit {
     if (!user) return;
 
     try {
-      await updateDoc(doc(this.firestore, 'users', user.uid), {
+      await this.saveUser(user.uid, {
         photoURL: ''
       });
 
@@ -377,6 +299,11 @@ export class Profile implements OnInit {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.newEmail.trim())) {
+      this.toast('Enter a valid email address', 'error');
+      return;
+    }
+
     this.openConfirm(
       'Change Gmail?',
       'Your Gmail will update in Firebase Authentication and Firestore.',
@@ -392,7 +319,7 @@ export class Profile implements OnInit {
     try {
       await updateEmail(user, this.newEmail);
 
-      await updateDoc(doc(this.firestore, 'users', user.uid), {
+      await this.saveUser(user.uid, {
         email: this.newEmail
       });
 
@@ -466,6 +393,10 @@ export class Profile implements OnInit {
     }
   }
 
+  private saveUser(uid: string, data: Record<string, any>) {
+    return runInInjectionContext(this.injector, () => updateDoc(doc(this.firestore, 'users', uid), data));
+  }
+
   openConfirm(title: string, message: string, type: string) {
     this.confirmTitle = title;
     this.confirmMessage = message;
@@ -473,12 +404,19 @@ export class Profile implements OnInit {
     this.showConfirmModal = true;
   }
 
-  runConfirm() {
-    if (this.confirmType === 'updatePhoto') this.updatePhoto();
-    if (this.confirmType === 'saveAvatar') this.saveAvatar();
-    if (this.confirmType === 'removePhoto') this.removePhoto();
-    if (this.confirmType === 'changeEmail') this.changeEmail();
-    if (this.confirmType === 'changePassword') this.changePassword();
+  // Runs the confirmed action; the success toast appears only after Firebase confirms it.
+  async runConfirm() {
+    if (this.saving) return;
+    this.saving = true;
+    try {
+      if (this.confirmType === 'updatePhoto') await this.updatePhoto();
+      if (this.confirmType === 'saveAvatar') await this.saveAvatar();
+      if (this.confirmType === 'removePhoto') await this.removePhoto();
+      if (this.confirmType === 'changeEmail') await this.changeEmail();
+      if (this.confirmType === 'changePassword') await this.changePassword();
+    } finally {
+      this.zone.run(() => (this.saving = false));
+    }
   }
 
   closeConfirm() {
@@ -492,13 +430,23 @@ export class Profile implements OnInit {
     this.router.navigate(['/resident-dashboard']);
   }
 
+  // Firebase promises resolve outside Angular's zone; running the update inside
+  // it makes the toast (and any modal closed just before) actually render.
   toast(message: string, type: string) {
-    this.toastMessage = message;
-    this.toastType = type;
-    this.showToast = true;
+    this.zone.run(() => {
+      this.toastMessage = message;
+      this.toastType = type;
+      this.showToast = true;
 
-    setTimeout(() => {
-      this.showToast = false;
-    }, 2500);
+      if (this.toastTimer) clearTimeout(this.toastTimer);
+
+      this.toastTimer = setTimeout(() => {
+        this.showToast = false;
+      }, 3200);
+    });
+  }
+
+  closeToast() {
+    this.showToast = false;
   }
 }

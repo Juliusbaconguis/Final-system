@@ -1,0 +1,1154 @@
+<div class="shell">
+
+  <!-- ================= SIDEBAR ================= -->
+
+  <div class="scrim" *ngIf="sidebarOpen" (click)="sidebarOpen = false"></div>
+
+  <aside class="sidebar" [class.open]="sidebarOpen">
+
+    <div class="brand">
+      <div class="brand-mark">USTP</div>
+      <div>
+        <strong>Faculty Portal</strong>
+        <span>Attendance Management</span>
+      </div>
+    </div>
+
+    <div class="profile">
+      <div class="avatar">{{ initials }}</div>
+      <div class="profile-text">
+        <strong>{{ teacherName || 'Loading…' }}</strong>
+        <span>{{ teacherUsername }}</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button [class.active]="section === 'overview'" (click)="go('overview')">
+        <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg>
+        Overview
+      </button>
+      <button [class.active]="section === 'attendance'" (click)="go('attendance')">
+        <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 16H5V9h14v11Zm-8.5-2.5-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>
+        Attendance
+      </button>
+      <button [class.active]="section === 'students'" (click)="go('students')">
+        <svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.7 0-8 1.3-8 4v3h10v-3c0-1 .4-1.9 1.1-2.6C10 13.2 8.8 13 8 13Zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4Z"/></svg>
+        Students
+        <span class="nav-badge warn" *ngIf="atRiskCount">{{ atRiskCount }}</span>
+      </button>
+      <button [class.active]="section === 'alerts'" (click)="go('alerts')">
+        <svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21Zm12-3h-2v-2h2v2Zm0-4h-2v-4h2v4Z"/></svg>
+        Attendance Alerts
+        <span class="nav-badge warn" *ngIf="alertCount">{{ alertCount }}</span>
+      </button>
+      <button [class.active]="section === 'analytics'" (click)="go('analytics')">
+        <svg viewBox="0 0 24 24"><path d="M4 20h16v2H2V4h2v16Zm3-3V10h3v7H7Zm5 0V6h3v11h-3Zm5 0v-4h3v4h-3Z"/></svg>
+        Analytics
+      </button>
+      <button [class.active]="section === 'reports'" (click)="go('reports')">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm2 16H8v-2h8v2Zm0-4H8v-2h8v2Zm-3-5V3.5L18.5 9H13Z"/></svg>
+        Student Reports
+        <span class="nav-badge" *ngIf="pendingReports">{{ pendingReports }}</span>
+      </button>
+      <button [class.active]="section === 'chat'" (click)="go('chat'); activeChatId && openChat(activeChatId)">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Zm3 5v2h10V9H7Zm0 4v2h7v-2H7Z"/></svg>
+        Chat Support
+        <span class="nav-badge" *ngIf="chatUnread">{{ chatUnread }}</span>
+      </button>
+    </nav>
+
+    <button class="logout" (click)="logout()">
+      <svg viewBox="0 0 24 24"><path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm9-14H12v2h7v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/></svg>
+      Log out
+    </button>
+
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+
+  <main class="main">
+
+    <header class="topbar">
+
+      <button class="menu-btn" (click)="sidebarOpen = true" aria-label="Open menu">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg>
+      </button>
+
+      <div class="titles">
+        <span class="eyebrow">{{ today | date:'EEEE, MMMM d, y' }}</span>
+        <h1 [ngSwitch]="section">
+          <ng-container *ngSwitchCase="'overview'">Good day, {{ firstName }}</ng-container>
+          <ng-container *ngSwitchCase="'attendance'">Record Attendance</ng-container>
+          <ng-container *ngSwitchCase="'students'">My Students</ng-container>
+          <ng-container *ngSwitchCase="'reports'">Student Reports</ng-container>
+          <ng-container *ngSwitchCase="'analytics'">Attendance Analytics</ng-container>
+          <ng-container *ngSwitchCase="'alerts'">Attendance Alerts</ng-container>
+          <ng-container *ngSwitchCase="'chat'">Chat Support</ng-container>
+        </h1>
+      </div>
+
+      <div class="bell-wrap">
+        <button class="bell" [class.ringing]="unreadNotifications > 0" (click)="toggleNotifications()" aria-label="Notifications">
+          <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2Z"/></svg>
+          <span class="bell-badge" *ngIf="unreadNotifications">{{ unreadNotifications }}</span>
+        </button>
+
+        <div class="bell-scrim" *ngIf="showNotifications" (click)="showNotifications = false"></div>
+
+        <div class="notif-panel" *ngIf="showNotifications">
+          <div class="notif-head">
+            <h3>Notifications</h3>
+            <span>{{ notifications.length }}</span>
+          </div>
+          <div class="notif-empty" *ngIf="!notifications.length">No notifications yet.</div>
+          <div class="notif-item" *ngFor="let n of notifications" [class.removed]="n.action === 'unassigned'"
+               [class.clickable]="n.type === 'chatEscalated' || n.type === 'chatMessage' || n.type === 'studentReport' || n.type === 'reportFollowUp' || n.type === 'lateStreak' || n.type === 'absenceRisk'" (click)="openNotification(n)">
+            <span class="notif-icon">{{ n.type === 'chatEscalated' || n.type === 'chatMessage' ? '💬' : n.type === 'reportFollowUp' ? '🔔' : n.type === 'lateStreak' ? '⏰' : n.type === 'absenceRisk' ? '🚨' : n.type === 'studentReport' ? '📝' : n.type === 'reportResolved' ? '🛡️' : n.action === 'unassigned' ? '➖' : n.action === 'scheduleUpdated' ? '🗓️' : '📘' }}</span>
+            <div>
+              <strong>{{ n.title }}</strong>
+              <p>{{ n.message }}</p>
+              <small>{{ n.createdAt ? (n.createdAt | date:'MMM d, h:mm a') : 'Just now' }}</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </header>
+
+    <!-- Loading / error -->
+
+    <div class="state" *ngIf="loading">
+      <div class="loader"></div>
+      <p>Loading your classes…</p>
+    </div>
+
+    <div class="state error" *ngIf="!loading && loadError">
+      <p>{{ loadError }}</p>
+    </div>
+
+    <div class="state" *ngIf="!loading && !loadError && subjects.length === 0">
+      <div class="state-icon">📚</div>
+      <h3>No subjects assigned yet</h3>
+      <p>Ask the administrator to assign your subjects. Once assigned, they'll appear here automatically.</p>
+    </div>
+
+    <ng-container *ngIf="!loading && !loadError && subjects.length">
+
+      <!-- ================= OVERVIEW ================= -->
+
+      <section *ngIf="section === 'overview'" class="fade">
+
+        <div class="stats">
+
+          <div class="stat">
+            <div class="stat-icon blue">
+              <svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.7 0-8 1.3-8 4v3h10v-3c0-1 .4-1.9 1.1-2.6C10 13.2 8.8 13 8 13Zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4Z"/></svg>
+            </div>
+            <div>
+              <span>Total Students</span>
+              <strong>{{ totalStudents }}</strong>
+              <small>Across your subjects</small>
+            </div>
+          </div>
+
+          <div class="stat">
+            <div class="stat-icon violet">
+              <svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2ZM9 4h2v5l-1-.8L9 9V4Zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16Z"/></svg>
+            </div>
+            <div>
+              <span>Subjects Handled</span>
+              <strong>{{ subjects.length }}</strong>
+              <small>{{ subjects[0]?.code }}<ng-container *ngIf="subjects.length > 1"> · {{ subjects[1]?.code }}</ng-container></small>
+            </div>
+          </div>
+
+          <div class="stat">
+            <div class="stat-icon green">
+              <svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z"/></svg>
+            </div>
+            <div>
+              <span>Attendance Completion</span>
+              <strong>{{ completionPercent }}%</strong>
+              <small>{{ completionRecorded }} of {{ completionExpected }} marks recorded</small>
+            </div>
+          </div>
+
+          <div class="stat clickable" (click)="go('reports')">
+            <div class="stat-icon amber">
+              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm2 16H8v-2h8v2Zm0-4H8v-2h8v2Zm-3-5V3.5L18.5 9H13Z"/></svg>
+            </div>
+            <div>
+              <span>Pending Student Reports</span>
+              <strong>{{ pendingReports }}</strong>
+              <small>{{ pendingReports ? 'Waiting for your response' : 'All caught up' }}</small>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="overview-main">
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>My Subjects</h2>
+            </div>
+
+            <div class="subject-list">
+              <div class="subject-row" *ngFor="let c of subjectCompletion" [style.--accent]="c.subject.accent">
+                <div class="subject-main">
+                  <span class="code">{{ c.subject.code }}</span>
+                  <strong>{{ c.subject.name }}</strong>
+                  <small>{{ scheduleSummary(c.subject) }}</small>
+                  <small class="next">Next class: {{ c.nextClass }}</small>
+                </div>
+                <div class="subject-side">
+                  <span class="muted">{{ c.subject.studentUids.length }} students</span>
+                  <div class="progress"><div [style.width.%]="c.percent"></div></div>
+                  <span class="muted">{{ c.percent }}% recorded</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= ATTENDANCE ================= -->
+
+      <section *ngIf="section === 'attendance'" class="fade">
+
+        <div class="panel">
+
+          <div class="att-controls">
+
+            <div class="control">
+              <label>Subject</label>
+              <div class="seg">
+                <button *ngFor="let s of subjects" [class.active]="s.id === attSubjectId" (click)="selectAttSubject(s.id)">
+                  {{ s.code }}
+                </button>
+              </div>
+            </div>
+
+            <div class="control">
+              <label for="attDate">Date</label>
+              <input id="attDate" type="date" [(ngModel)]="attDate" (ngModelChange)="onDateChange()" [max]="todayKey" [min]="currentSubject?.termStart">
+            </div>
+
+            <div class="control grow">
+              <label for="rosterSearch">Search</label>
+              <input id="rosterSearch" type="search" [(ngModel)]="rosterSearch" placeholder="Name or Student ID">
+            </div>
+
+          </div>
+
+          <!-- Session navigator: one scheduled class meeting at a time -->
+          <div class="session-bar" *ngIf="currentSession as cs">
+            <button class="session-nav" (click)="goToSession(previousSession)" [disabled]="!previousSession" aria-label="Previous session">‹</button>
+            <div class="session-main">
+              <span class="session-kicker">{{ isWorkingSession ? 'Current session' : 'Session' }}</span>
+              <strong>{{ sessionLabel(cs) }}</strong>
+              <span class="session-status" [class.done]="sessionComplete(cs)" [class.upcoming]="cs.date > todayKey">
+                <ng-container *ngIf="cs.date > todayKey">Upcoming — opens {{ formatDate(cs.date) }}</ng-container>
+                <ng-container *ngIf="cs.date <= todayKey && sessionComplete(cs)">✓ Completed · {{ sessionRecorded(cs) }}/{{ sessionExpected(cs) }} recorded</ng-container>
+                <ng-container *ngIf="cs.date <= todayKey && !sessionComplete(cs)">{{ sessionRecorded(cs) }}/{{ sessionExpected(cs) }} recorded</ng-container>
+              </span>
+            </div>
+            <button class="btn ghost small" *ngIf="!isWorkingSession" (click)="goToWorkingSession()">Go to current session</button>
+            <button class="session-nav" (click)="goToSession(nextSession)" [disabled]="!nextSession" aria-label="Next session">›</button>
+          </div>
+
+          <div class="att-info" *ngIf="currentSubject as s">
+            <div>
+              <strong>{{ s.code }} · {{ s.name }}</strong>
+              <span>{{ scheduleSummary(s) }}</span>
+            </div>
+            <span class="saved-pill" *ngIf="rosterFullySaved && !hasUnsavedChanges">✓ Saved for this date</span>
+            <span class="unsaved-pill" *ngIf="hasUnsavedChanges">{{ changedRows.length }} unsaved change{{ changedRows.length > 1 ? 's' : '' }}</span>
+          </div>
+
+          <p class="notice error" *ngIf="dateError">{{ dateError }}</p>
+          <p class="notice" *ngIf="!dateError && !dateIsClassDay">
+            {{ currentSubject?.code }} doesn't normally meet on {{ attWeekdayName }}. You can still record attendance for a make-up class.
+          </p>
+
+          <div class="counts">
+            <span class="c present">Present <b>{{ rosterCounts.Present }}</b></span>
+            <span class="c late">Late <b>{{ rosterCounts.Late }}</b></span>
+            <span class="c absent">Absent <b>{{ rosterCounts.Absent }}</b></span>
+            <span class="c excused">Excused <b>{{ rosterCounts.Excused }}</b></span>
+            <span class="c unmarked">Unmarked <b>{{ rosterCounts.Unmarked }}</b></span>
+
+            <div class="bulk">
+              <button class="btn ghost small" (click)="markAllUnmarked('Present')" [disabled]="!rosterCounts.Unmarked || !!dateError">Mark unmarked as Present</button>
+              <button class="btn ghost small" (click)="resetRoster()" [disabled]="!hasUnsavedChanges">Undo changes</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Student ID</th>
+                  <th>Saved</th>
+                  <th class="status-col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of filteredRoster" [class.changed]="rowChanged(r)">
+                  <td>
+                    <div class="who">
+                      <span class="mini-avatar">{{ r.student.fullName.charAt(0) }}</span>
+                      <strong>{{ r.student.fullName }}</strong>
+                    </div>
+                  </td>
+                  <td class="mono">{{ r.student.studentId }}</td>
+                  <td>
+                    <span class="status-pill" *ngIf="r.saved" [ngClass]="r.saved.toLowerCase()">{{ r.saved }}</span>
+                    <span class="muted" *ngIf="!r.saved">Not recorded</span>
+                    <small class="saved-reason" *ngIf="r.saved && reasonSummary(r.savedReason, r.saved)">
+                      {{ reasonSummary(r.savedReason, r.saved) }}
+                    </small>
+                  </td>
+                  <td class="status-col">
+                    <div class="status-group" role="radiogroup" [attr.aria-label]="'Status for ' + r.student.fullName">
+                      <button
+                        *ngFor="let s of statuses"
+                        type="button"
+                        role="radio"
+                        [attr.aria-checked]="r.status === s"
+                        [class.on]="r.status === s"
+                        [ngClass]="s.toLowerCase()"
+                        [disabled]="!!dateError"
+                        (click)="setStatus(r, s)"
+                        [title]="s">
+                        <span class="sym">{{ s.charAt(0) }}</span>
+                        <span class="lbl">{{ s }}</span>
+                      </button>
+                    </div>
+
+                    <div class="reason-line" *ngIf="needsReason(r.status)">
+                      <ng-container *ngIf="!rowMissingReason(r); else missing">
+                        <span class="reason-text">{{ reasonSummary(r, r.status) }}</span>
+                      </ng-container>
+                      <ng-template #missing>
+                        <span class="reason-missing">{{ r.status === 'Late' ? 'Arrival time required' : 'Reason required' }}</span>
+                      </ng-template>
+                      <button type="button" class="reason-edit" (click)="openReasonForm(r, r.status!)" [disabled]="!!dateError">
+                        {{ rowMissingReason(r) ? 'Add details' : (r.status === 'Late' ? 'Edit time' : 'Edit reason') }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="!filteredRoster.length">
+                  <td colspan="4" class="empty-cell">
+                    {{ roster.length ? 'No students match your search.' : 'No students are enrolled in this subject.' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="save-bar">
+            <span class="muted">Saving again updates existing records — it never creates duplicates.</span>
+            <div class="save-actions">
+              <button class="btn ghost" *ngIf="currentSession && sessionComplete(currentSession) && !hasUnsavedChanges && nextSession"
+                      [class.pulse]="justCompletedSession" (click)="goToSession(nextSession)">
+                Next session: {{ subjectById(nextSession.subjectId)?.code }} · {{ formatDate(nextSession.date) }} →
+              </button>
+              <button class="btn primary" (click)="saveAttendance()" [disabled]="saving || !hasUnsavedChanges || !!dateError">
+                <span class="spinner" *ngIf="saving"></span>
+                {{ saving ? 'Saving…' : 'Save Attendance' }}
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= STUDENTS ================= -->
+
+      <section *ngIf="section === 'students'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <div class="seg">
+              <button [class.active]="studentSubjectFilter === 'All'" (click)="studentSubjectFilter = 'All'">All subjects</button>
+              <button *ngFor="let s of subjects" [class.active]="studentSubjectFilter === s.id" (click)="studentSubjectFilter = s.id">{{ s.code }}</button>
+            </div>
+            <input type="search" [(ngModel)]="studentSearch" placeholder="Search name or Student ID">
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Student ID</th>
+                  <th>Subject</th>
+                  <th class="num">Present</th>
+                  <th class="num">Late</th>
+                  <th class="num">Absent</th>
+                  <th class="num">Excused</th>
+                  <th class="num">Rate</th>
+                  <th>Absence limit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of filteredSummaries">
+                  <td>
+                    <div class="who">
+                      <span class="mini-avatar">{{ r.student.fullName.charAt(0) }}</span>
+                      <strong>{{ r.student.fullName }}</strong>
+                    </div>
+                  </td>
+                  <td class="mono">{{ r.student.studentId }}</td>
+                  <td><span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span></td>
+                  <td class="num present-t">{{ r.stats.present }}</td>
+                  <td class="num late-t">{{ r.stats.late }}</td>
+                  <td class="num absent-t">{{ r.stats.absent }}</td>
+                  <td class="num excused-t">{{ r.stats.excused }}</td>
+                  <td class="num"><b>{{ r.stats.total ? r.stats.rate + '%' : '—' }}</b></td>
+                  <td>
+                    <span class="risk" [ngClass]="r.level">
+                      {{ r.stats.absent }} / {{ policy.absenceLimit }}
+                      <ng-container [ngSwitch]="r.level">
+                        <ng-container *ngSwitchCase="'warning'"> · Approaching</ng-container>
+                        <ng-container *ngSwitchCase="'critical'"> · At risk</ng-container>
+                        <ng-container *ngSwitchCase="'exceeded'"> · Exceeded</ng-container>
+                      </ng-container>
+                    </span>
+                  </td>
+                </tr>
+                <tr *ngIf="!filteredSummaries.length">
+                  <td colspan="9" class="empty-cell">No students match your search.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= CHAT ================= -->
+
+      <section *ngIf="section === 'chat'" class="fade chat-page">
+
+        <aside class="panel chat-list">
+          <div class="panel-head">
+            <h2>Chat Support</h2>
+            <span class="pill" [class.ok]="!chatUnread">{{ chats.length }}</span>
+          </div>
+          <div class="empty" *ngIf="chatsLoaded && !chats.length">
+            <span>💬</span>
+            No conversations yet. When a student asks the Attendance Assistant for your help, the conversation appears here.
+          </div>
+          <button class="chat-item" *ngFor="let c of chats" [class.active]="c.id === activeChatId" (click)="openChat(c.id)">
+            <div class="chat-item-top">
+              <strong>{{ c.studentName }}</strong>
+              <small>{{ c.lastMessageAt ? (c.lastMessageAt | date:'MMM d, h:mm a') : 'now' }}</small>
+            </div>
+            <span class="code" [style.--accent]="subjectById(c.subjectId)?.accent">{{ c.subjectCode }}</span>
+            <p>{{ c.lastSender === 'teacher' ? 'You: ' : c.lastSender === 'bot' ? '🤖 ' : c.lastSender === 'admin' ? '🛡️ ' : '' }}{{ c.lastMessage }}</p>
+            <span class="chat-unread" *ngIf="c.unreadTeacher">{{ c.unreadTeacher }} new</span>
+          </button>
+        </aside>
+
+        <div class="chat-main">
+          <app-chat-window *ngIf="activeChat as c"
+            [chat]="c" [messages]="chatMessages" role="teacher" [sending]="chatSending"
+            [readonly]="c.handledBy === 'admin'"
+            [readonlyNote]="(c.adminName || 'An administrator') + ' has taken over this conversation. You can read it; replies are paused until it is returned to you.'"
+            [title]="c.studentName + ' · ' + c.studentId"
+            [subtitle]="c.subjectCode + ' — ' + c.subjectName + ' · includes the assistant\'s earlier messages'"
+            [placeholder]="'Reply to ' + c.studentName + '…'"
+            (send)="sendChat($event)">
+          </app-chat-window>
+          <div class="chat-placeholder" *ngIf="!activeChat">
+            <span>💬</span>
+            <h3>Select a conversation</h3>
+            <p>Replies go straight to the student's Chat Support conversation. This doesn't create or change attendance records or reports.</p>
+          </div>
+          <button class="btn ghost small chat-view-att" *ngIf="activeChat as c" (click)="viewStudentAttendance(c.studentUid, c.subjectId)">
+            View {{ c.studentName }}'s attendance
+          </button>
+        </div>
+
+      </section>
+
+      <!-- ================= ATTENDANCE ALERTS ================= -->
+
+      <section *ngIf="section === 'alerts'" class="fade alerts-page">
+
+        <p class="policy-line">
+          School policy: <b>{{ policy.absenceLimit }}</b> absences allowed per subject · warning from <b>{{ policy.warningAt }}</b> ·
+          <ng-container *ngIf="policy.lateToAbsence"><b>{{ policy.latesPerAbsence }}</b> consecutive lates = 1 absence</ng-container>
+          <ng-container *ngIf="!policy.lateToAbsence">late-to-absence conversion is <b>not enabled</b> by the administrator</ng-container>
+        </p>
+
+        <!-- Consecutive lates -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>{{ streakSize }} consecutive lates</h2>
+            <span class="pill" [class.ok]="!lateAlerts.length">{{ lateAlerts.length }}</span>
+          </div>
+
+          <div class="empty" *ngIf="!lateAlerts.length">
+            <span>✅</span>
+            No student has {{ streakSize }} late arrivals in a row.
+          </div>
+
+          <div class="alert-row" *ngFor="let a of lateAlerts">
+            <span class="mini-avatar">{{ a.student.fullName.charAt(0) }}</span>
+            <div class="grow-1">
+              <strong>{{ a.student.fullName }}</strong>
+              <small class="muted"> · {{ a.student.studentId }} · </small>
+              <span class="code" [style.--accent]="a.subject.accent">{{ a.subject.code }}</span>
+              <div class="date-chips">
+                <span class="date-chip" *ngFor="let r of a.records">⏰ {{ formatDate(r.date) }}<ng-container *ngIf="r.arrivalTime"> · {{ formatTime(r.arrivalTime) }}</ng-container></span>
+              </div>
+            </div>
+            <div class="alert-actions">
+              <button class="btn ghost small" (click)="viewStudentAttendance(a.student.uid, a.subject.id)">View</button>
+              <button class="btn primary small" (click)="openConvert(a)" [disabled]="!policy.lateToAbsence"
+                      [title]="policy.lateToAbsence ? 'Convert to 1 absence' : 'Not enabled in the school policy'">
+                Convert to 1 Absent
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- At risk -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Students at risk of being dropped</h2>
+            <span class="pill" [class.ok]="!riskAlerts.length">{{ riskAlerts.length }}</span>
+          </div>
+
+          <div class="empty" *ngIf="!riskAlerts.length">
+            <span>✅</span>
+            No student has reached the warning threshold ({{ policy.warningAt }} absences).
+          </div>
+
+          <div class="table-wrap" *ngIf="riskAlerts.length">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>ID Number</th>
+                  <th>Subject</th>
+                  <th class="num">Absences</th>
+                  <th class="num">Attendance</th>
+                  <th class="num">Remaining</th>
+                  <th>Level</th>
+                  <th class="actions-col"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of riskAlerts">
+                  <td><div class="who"><span class="mini-avatar">{{ r.student.fullName.charAt(0) }}</span><strong>{{ r.student.fullName }}</strong></div></td>
+                  <td class="mono">{{ r.student.studentId }}</td>
+                  <td><span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span></td>
+                  <td class="num absent-t">{{ r.absences }} / {{ policy.absenceLimit }}</td>
+                  <td class="num"><b>{{ r.rate }}%</b></td>
+                  <td class="num"><b>{{ r.remaining }}</b></td>
+                  <td><span class="level-badge" [ngClass]="r.level">{{ riskLabel(r.level) }}</span></td>
+                  <td class="actions-col">
+                    <button class="btn ghost small" (click)="viewStudentAttendance(r.student.uid, r.subject.id)">View Student Attendance</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Audit trail -->
+        <div class="panel" *ngIf="conversions.length">
+          <div class="panel-head">
+            <h2>Conversion history</h2>
+            <span class="muted">{{ conversions.length }}</span>
+          </div>
+          <div class="audit-row" *ngFor="let c of conversions">
+            <span class="audit-icon">↺</span>
+            <div class="grow-1">
+              <strong>{{ c.studentName }}</strong> <small class="muted">· {{ c.studentId }} · {{ c.subjectCode }}</small>
+              <p>Lates on {{ formatDates(c.dates) }} → 1 absence</p>
+              <small class="muted">Approved by {{ c.approvedByName }} · {{ c.convertedAt ? (c.convertedAt | date:'MMM d, y · h:mm a') : 'Just now' }}</small>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= ANALYTICS ================= -->
+
+      <section *ngIf="section === 'analytics'" class="fade analytics">
+
+        <!-- Filters -->
+        <div class="panel an-filters">
+          <div class="control">
+            <label for="anSubject">Subject</label>
+            <select id="anSubject" [(ngModel)]="anSubject" (ngModelChange)="buildAnalytics()">
+              <option value="All">All my subjects</option>
+              <option *ngFor="let s of subjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+            </select>
+          </div>
+          <div class="control">
+            <label for="anMonth">Month</label>
+            <select id="anMonth" [(ngModel)]="anMonth" (ngModelChange)="onAnMonthChange()">
+              <option value="All">Whole term</option>
+              <option *ngFor="let m of anMonths" [value]="m.key">{{ m.label }}</option>
+              <option value="custom" *ngIf="anMonth === 'custom'">Custom range</option>
+            </select>
+          </div>
+          <div class="control">
+            <label for="anFrom">From</label>
+            <input id="anFrom" type="date" [(ngModel)]="anFrom" (ngModelChange)="onAnRangeChange()" [max]="todayKey">
+          </div>
+          <div class="control">
+            <label for="anTo">To</label>
+            <input id="anTo" type="date" [(ngModel)]="anTo" (ngModelChange)="onAnRangeChange()" [max]="todayKey">
+          </div>
+          <button class="btn ghost small reset" (click)="resetAnFilters()">Reset</button>
+          <p class="notice error an-range" *ngIf="anRangeError">{{ anRangeError }}</p>
+        </div>
+
+        <p class="an-period">Showing <b>{{ anPeriodLabel }}</b> · {{ anSubject === 'All' ? 'all your subjects' : subjectById(anSubject)?.code }} · {{ anRate }}% overall attendance</p>
+
+        <!-- Summary cards -->
+        <div class="an-cards">
+          <div class="an-card">
+            <span>Total Students</span>
+            <strong>{{ anTotalStudents }}</strong>
+          </div>
+          <div class="an-card present">
+            <span>Present</span>
+            <strong>{{ anCounts.Present }}</strong>
+          </div>
+          <div class="an-card absent">
+            <span>Absent</span>
+            <strong>{{ anCounts.Absent }}</strong>
+          </div>
+          <div class="an-card late">
+            <span>Late</span>
+            <strong>{{ anCounts.Late }}</strong>
+          </div>
+          <div class="an-card excused">
+            <span>Excused</span>
+            <strong>{{ anCounts.Excused }}</strong>
+          </div>
+        </div>
+
+        <div class="an-grid">
+
+          <!-- Trend chart -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Attendance trend</h2>
+              <span class="muted">{{ anTrendByMonth ? 'By month' : 'By class date' }}</span>
+            </div>
+
+            <div class="legend-row">
+              <span><i class="sw present"></i>Present</span>
+              <span><i class="sw late"></i>Late</span>
+              <span><i class="sw absent"></i>Absent</span>
+              <span><i class="sw excused"></i>Excused</span>
+            </div>
+
+            <div class="empty" *ngIf="!anTrend.length">
+              <span>📊</span>
+              No attendance recorded for this period yet.
+            </div>
+
+            <div class="chart" *ngIf="anTrend.length" role="img" [attr.aria-label]="'Attendance by ' + (anTrendByMonth ? 'month' : 'date')">
+              <div class="chart-axis">
+                <span>{{ anTrendMax }}</span>
+                <span>{{ (anTrendMax / 2) | number:'1.0-0' }}</span>
+                <span>0</span>
+              </div>
+              <div class="chart-scroll">
+                <div class="chart-bars" [style.height.px]="chartHeight + 46">
+                  <div class="bar-col" *ngFor="let b of anTrend"
+                       [title]="b.label + ': ' + b.present + ' present, ' + b.late + ' late, ' + b.absent + ' absent, ' + b.excused + ' excused (' + b.rate + '%)'">
+                    <span class="bar-rate" [class.low]="b.rate < 80">{{ b.rate }}%</span>
+                    <div class="bar-stack" [style.height.px]="chartHeight">
+                      <div class="bseg excused" [style.height.px]="barHeight(b.excused)"></div>
+                      <div class="bseg absent" [style.height.px]="barHeight(b.absent)"></div>
+                      <div class="bseg late" [style.height.px]="barHeight(b.late)"></div>
+                      <div class="bseg present" [style.height.px]="barHeight(b.present)"></div>
+                    </div>
+                    <span class="bar-label">{{ b.label }}</span>
+                    <span class="bar-sub">{{ b.sublabel }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="chart-note" *ngIf="anTrend.length">Bar height = students marked that {{ anTrendByMonth ? 'month' : 'day' }}. Percent = attendance rate (present + late, excluding excused).</p>
+          </div>
+
+          <!-- Patterns -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Attendance patterns</h2>
+              <span class="pill" [class.ok]="!anPatterns.length">{{ anPatterns.length }}</span>
+            </div>
+            <p class="muted pattern-rule">Flags {{ 3 }}+ absences, {{ 2 }}+ absences in a row, or {{ 3 }}+ late arrivals in this period.</p>
+
+            <div class="empty" *ngIf="!anPatterns.length">
+              <span>✅</span>
+              No repeated absences or tardiness in this period.
+            </div>
+
+            <div class="pattern" *ngFor="let r of anPatterns">
+              <span class="mini-avatar">{{ r.student.fullName.charAt(0) }}</span>
+              <div class="grow-1">
+                <strong>{{ r.student.fullName }}</strong>
+                <div class="flag-list">
+                  <span class="flag" *ngFor="let f of r.flags" [class.lateflag]="f.includes('late')">{{ f }}</span>
+                </div>
+              </div>
+              <button class="btn ghost small" (click)="openDetails(r)">View</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Student table -->
+        <div class="panel">
+          <div class="toolbar">
+            <h2 class="table-title">Students</h2>
+            <div class="toolbar-right">
+              <select [(ngModel)]="anSort" aria-label="Sort students">
+                <option value="rate">Lowest attendance first</option>
+                <option value="absences">Most absences first</option>
+                <option value="lates">Most late first</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+              <input type="search" [(ngModel)]="anSearch" placeholder="Search name or ID number">
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>ID Number</th>
+                  <th>Attendance</th>
+                  <th class="num">Absences</th>
+                  <th class="num">Tardiness</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of anFilteredRows">
+                  <td>
+                    <div class="who">
+                      <span class="mini-avatar">{{ r.student.fullName.charAt(0) }}</span>
+                      <strong>{{ r.student.fullName }}</strong>
+                    </div>
+                  </td>
+                  <td class="mono">{{ r.student.studentId }}</td>
+                  <td>
+                    <div class="rate-cell" *ngIf="r.stats.total; else noData">
+                      <div class="rate-bar"><div [style.width.%]="r.stats.rate" [class.warn]="r.stats.rate < 90" [class.bad]="r.stats.rate < 80"></div></div>
+                      <b>{{ r.stats.rate }}%</b>
+                    </div>
+                    <ng-template #noData><span class="muted">No records</span></ng-template>
+                  </td>
+                  <td class="num absent-t">{{ r.stats.absent }}</td>
+                  <td class="num late-t">{{ r.stats.late }}</td>
+                  <td class="actions-col">
+                    <div class="row-actions">
+                      <button class="btn small ghost" (click)="openDetails(r)">View Details</button>
+                      <button class="btn small" [class.primary]="!reminded(r)" [class.ghost]="reminded(r)" (click)="openNotify(r)">
+                        {{ reminded(r) ? 'Reminded ✓' : 'Notify Student' }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="!anFilteredRows.length">
+                  <td colspan="6" class="empty-cell">{{ anRows.length ? 'No students match your search.' : 'No enrolled students in this selection.' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= REPORTS ================= -->
+
+      <section *ngIf="section === 'reports'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <div class="seg">
+              <button *ngFor="let s of reportFilters" [class.active]="reportFilter === s" (click)="reportFilter = s">
+                {{ s }} <span class="seg-count">{{ reportCount(s) }}</span>
+              </button>
+            </div>
+            <input type="search" [(ngModel)]="reportSearch" placeholder="Search student or subject">
+          </div>
+
+          <div class="empty" *ngIf="!filteredReports.length">
+            <span>📭</span>
+            {{ reports.length ? 'No reports match this filter.' : 'No student reports yet.' }}
+          </div>
+
+          <div class="report-list">
+            <article class="report" *ngFor="let r of filteredReports">
+              <div class="report-top">
+                <div>
+                  <strong>{{ r.studentName }}</strong>
+                  <span class="muted"> · {{ r.studentId }}</span>
+                </div>
+                <span class="report-tags">
+                  <span class="status-tag forwarded" *ngIf="r.forwardedToAdmin && r.status === 'Under Review'">With administrator</span>
+                  <span class="status-tag" [ngClass]="r.status.toLowerCase()">{{ r.status }}</span>
+                </span>
+              </div>
+              <div class="report-meta">
+                <span class="code" [style.--accent]="subjectById(r.subjectId)?.accent">{{ r.subjectCode }}</span>
+                <span>Class: {{ formatDate(r.classDate) }}</span>
+                <span>Recorded: <b>{{ r.recordedStatus || '—' }}</b></span>
+                <span *ngIf="r.createdAt">Sent {{ r.createdAt | date:'MMM d, h:mm a' }}</span>
+                <span class="followup-tag" *ngIf="r.followUpCount">🔔 Followed up {{ r.followUpCount }}×<ng-container *ngIf="r.lastFollowUpAt"> · {{ r.lastFollowUpAt | date:'MMM d' }}</ng-container></span>
+              </div>
+              <p class="report-type">{{ r.problemType }}</p>
+              <p class="report-reason">{{ r.reason }}</p>
+              <p class="report-response" *ngIf="r.teacherResponse">
+                <b>{{ r.respondedByName || 'Response' }}:</b> {{ r.teacherResponse }}
+                <ng-container *ngIf="r.correctedStatus"> · Attendance changed to <b>{{ r.correctedStatus }}</b></ng-container>
+              </p>
+              <div class="report-actions">
+                <span class="muted" *ngIf="r.attachmentName">📎 {{ r.attachmentName }}</span>
+                <button class="btn small" [class.primary]="!reviewLocked(r)" [class.ghost]="reviewLocked(r)" (click)="openReview(r)">
+                  {{ reviewLocked(r) ? 'View' : 'Review & Respond' }}
+                </button>
+              </div>
+            </article>
+          </div>
+
+        </div>
+
+      </section>
+
+    </ng-container>
+
+  </main>
+
+</div>
+
+<!-- ================= CONVERT LATES → 1 ABSENT ================= -->
+
+<div class="overlay top" *ngIf="convertTarget as a" (click)="closeConvert()">
+  <div class="modal convert-modal" role="alertdialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeConvert()" aria-label="Close">×</button>
+
+    <h2>Convert to 1 absence?</h2>
+    <p class="modal-sub">{{ a.student.fullName }} · {{ a.student.studentId }} · {{ a.subject.code }} — {{ a.subject.name }}</p>
+
+    <div class="convert-list">
+      <div *ngFor="let r of a.records; let last = last">
+        <span>{{ formatDate(r.date) }}</span>
+        <span class="status-pill late">Late</span>
+        <span class="arrow">{{ last ? '→' : '' }}</span>
+        <span class="status-pill absent" *ngIf="last">Absent</span>
+        <span class="muted" *ngIf="!last">stays Late (linked)</span>
+      </div>
+    </div>
+
+    <p class="convert-note">
+      School policy: {{ policy.latesPerAbsence }} consecutive lates count as 1 absence. The original records are kept in an audit log with today's date and your name, and the student is notified.
+    </p>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeConvert()" [disabled]="converting">Cancel</button>
+      <button class="btn primary" (click)="confirmConvert()" [disabled]="converting">
+        <span class="spinner" *ngIf="converting"></span>
+        {{ converting ? 'Converting…' : 'Confirm conversion' }}
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= ANALYTICS: STUDENT DETAILS ================= -->
+
+<div class="overlay" *ngIf="detailRow as d" (click)="closeDetails()">
+  <div class="modal details-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeDetails()" aria-label="Close">×</button>
+
+    <div class="who-card">
+      <span class="mini-avatar">{{ d.student.fullName.charAt(0) }}</span>
+      <div>
+        <strong>{{ d.student.fullName }}</strong>
+        <small>{{ d.student.studentId }} · {{ anSubject === 'All' ? 'All your subjects' : subjectById(anSubject)?.code }}</small>
+      </div>
+    </div>
+
+    <div class="detail-stats">
+      <div><span>Attendance</span><b>{{ d.stats.total ? d.stats.rate + '%' : '—' }}</b></div>
+      <div class="present-t"><span>Present</span><b>{{ d.stats.present }}</b></div>
+      <div class="absent-t"><span>Absent</span><b>{{ d.stats.absent }}</b></div>
+      <div class="late-t"><span>Late</span><b>{{ d.stats.late }}</b></div>
+      <div class="excused-t"><span>Excused</span><b>{{ d.stats.excused }}</b></div>
+    </div>
+    <p class="muted small-note">Totals above are for the selected period ({{ anPeriodLabel }}). The history below is complete.</p>
+
+    <h4 class="list-title">Monthly pattern</h4>
+    <div class="empty" *ngIf="!detailMonths.length">No attendance recorded yet.</div>
+    <div class="month-row" *ngFor="let m of detailMonths">
+      <span class="month-name">{{ m.label }}</span>
+      <div class="month-bar" [title]="m.stats.present + ' present, ' + m.stats.late + ' late, ' + m.stats.absent + ' absent, ' + m.stats.excused + ' excused'">
+        <div class="bseg present" [style.flex]="m.stats.present"></div>
+        <div class="bseg late" [style.flex]="m.stats.late"></div>
+        <div class="bseg absent" [style.flex]="m.stats.absent"></div>
+        <div class="bseg excused" [style.flex]="m.stats.excused"></div>
+      </div>
+      <b class="month-rate" [class.low]="m.stats.rate < 80">{{ m.stats.rate }}%</b>
+    </div>
+
+    <h4 class="list-title">Attendance history</h4>
+    <div class="history">
+      <div class="history-row" *ngFor="let h of detailHistory">
+        <span class="h-date">{{ formatDate(h.date) }}</span>
+        <span class="code">{{ h.subjectCode }}</span>
+        <span class="status-pill" [ngClass]="h.status.toLowerCase()">{{ h.status }}</span>
+        <span class="h-detail">{{ h.detail }}</span>
+      </div>
+      <div class="empty" *ngIf="!detailHistory.length">No attendance recorded yet.</div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeDetails()">Close</button>
+      <button class="btn primary" (click)="openNotify(d)">Notify Student</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= ANALYTICS: NOTIFY STUDENT ================= -->
+
+<div class="overlay top" *ngIf="notifyRow as n" (click)="closeNotify()">
+  <form class="modal notify-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="sendReminder()" novalidate>
+
+    <button type="button" class="close-btn" (click)="closeNotify()" aria-label="Close">×</button>
+
+    <h2>Send attendance reminder</h2>
+    <p class="modal-sub">{{ n.student.fullName }} · {{ n.student.studentId }} — appears in the student's notification bell.</p>
+
+    <div class="field">
+      <label for="notifySubject">Subject</label>
+      <select id="notifySubject" name="notifySubject" [(ngModel)]="notifySubjectId" (ngModelChange)="onNotifySubjectChange()">
+        <option *ngFor="let s of studentSubjects(n)" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="notifyMessage">Message</label>
+      <textarea id="notifyMessage" name="notifyMessage" rows="5" maxlength="500" [(ngModel)]="notifyMessage"></textarea>
+      <small class="error" *ngIf="notifySubmitted && notifyError">{{ notifyError }}</small>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" (click)="closeNotify()" [disabled]="notifySending">Cancel</button>
+      <button type="submit" class="btn primary" [disabled]="notifySending">
+        <span class="spinner" *ngIf="notifySending"></span>
+        {{ notifySending ? 'Sending…' : 'Send Reminder' }}
+      </button>
+    </div>
+
+  </form>
+</div>
+
+<!-- ================= REVIEW MODAL ================= -->
+
+<div class="overlay" *ngIf="reviewing as r" (click)="closeReview()">
+
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeReview()" aria-label="Close">×</button>
+
+    <span class="code" [style.--accent]="subjectById(r.subjectId)?.accent">{{ r.subjectCode }}</span>
+    <h2>Attendance Correction Request</h2>
+    <p class="modal-sub">{{ r.studentName }} · {{ r.studentId }}</p>
+
+    <dl class="details">
+      <div><dt>Class date</dt><dd>{{ formatDate(r.classDate) }}</dd></div>
+      <div><dt>Recorded as</dt><dd><span class="status-pill" [ngClass]="r.recordedStatus.toLowerCase()">{{ r.recordedStatus || '—' }}</span></dd></div>
+      <div class="full"><dt>Problem</dt><dd>{{ r.problemType }}</dd></div>
+      <div class="full"><dt>Student's explanation</dt><dd class="reason">{{ r.reason }}</dd></div>
+    </dl>
+
+    <div class="attachment" *ngIf="r.attachmentData">
+      <img *ngIf="r.attachmentType.startsWith('image/')" [src]="r.attachmentData" [alt]="r.attachmentName">
+      <a *ngIf="!r.attachmentType.startsWith('image/')" [href]="r.attachmentData" [download]="r.attachmentName">📄 Download {{ r.attachmentName }}</a>
+    </div>
+
+    <!-- Decided or with the administrators: read only -->
+    <ng-container *ngIf="reviewLocked(r)">
+      <div class="locked-note" [ngClass]="r.status.toLowerCase()">
+        <ng-container *ngIf="r.forwardedToAdmin && r.status === 'Under Review'">🔎 Forwarded to the administrators — they will decide and you'll be notified.</ng-container>
+        <ng-container *ngIf="r.status === 'Approved'">✅ Approved<ng-container *ngIf="r.approvedByName || r.respondedByName"> by {{ r.approvedByName || r.respondedByName }}</ng-container><ng-container *ngIf="r.correctedStatus"> — attendance changed to <b>{{ r.correctedStatus }}</b></ng-container>.</ng-container>
+        <ng-container *ngIf="r.status === 'Rejected'">❌ Rejected<ng-container *ngIf="r.respondedByName"> by {{ r.respondedByName }}</ng-container> — the record was not changed.</ng-container>
+        <p *ngIf="r.teacherResponse">“{{ r.teacherResponse }}”</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" (click)="closeReview()">Close</button>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="!reviewLocked(r)">
+
+      <div class="field">
+        <label>Decision</label>
+        <div class="seg wide">
+          <button type="button" [class.active]="reviewDecision === 'Approved'" (click)="setReviewDecision('Approved')">Approve</button>
+          <button type="button" [class.active]="reviewDecision === 'Rejected'" (click)="setReviewDecision('Rejected')">Reject</button>
+          <button type="button" [class.active]="reviewDecision === 'Under Review'" (click)="setReviewDecision('Under Review')">Under review</button>
+          <button type="button" [class.active]="reviewDecision === 'Forward'" (click)="setReviewDecision('Forward')">Forward to admin</button>
+        </div>
+        <small class="hint" *ngIf="reviewDecision === 'Forward'">The administrators decide; the record isn't changed until they approve.</small>
+        <small class="hint" *ngIf="reviewDecision === 'Under Review'">Tells the student you're checking. The record isn't changed.</small>
+      </div>
+
+      <div class="field" *ngIf="reviewDecision === 'Approved'">
+        <label for="corrected">Correct attendance record to</label>
+        <select id="corrected" [(ngModel)]="reviewCorrected" (ngModelChange)="reviewConfirming = false">
+          <option value="">Don't change the record</option>
+          <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="response">Reason (sent to the student, saved in the audit trail)</label>
+        <textarea id="response" rows="3" [(ngModel)]="reviewResponse" maxlength="500" (ngModelChange)="reviewConfirming = false"
+                  placeholder="e.g. Checked the class sheet — you were present. Record corrected."></textarea>
+        <small class="error" *ngIf="reviewTouched && reviewError">{{ reviewError }}</small>
+      </div>
+
+      <div class="confirm-box" *ngIf="reviewConfirming">
+        <strong>Confirm attendance correction</strong>
+        <p>Change {{ r.studentName }}'s {{ r.subjectCode }} record for {{ formatDate(r.classDate) }} to <b>{{ reviewCorrected }}</b>?
+          The original status is kept in the audit trail and the student is notified.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn ghost" (click)="reviewConfirming ? (reviewConfirming = false) : closeReview()" [disabled]="reviewSaving">{{ reviewConfirming ? 'Back' : 'Cancel' }}</button>
+        <button class="btn primary" (click)="saveReview(reviewConfirming)" [disabled]="reviewSaving">
+          <span class="spinner" *ngIf="reviewSaving"></span>
+          {{ reviewSaving ? 'Saving…' : reviewConfirming ? 'Confirm correction' : reviewDecision === 'Forward' ? 'Forward to administrator' : 'Save decision' }}
+        </button>
+      </div>
+
+    </ng-container>
+
+  </div>
+
+</div>
+
+<!-- ================= LATE / EXCUSED DETAILS ================= -->
+
+<div class="overlay" *ngIf="reasonRow as row" (click)="closeReasonForm()">
+
+  <form class="modal reason-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="applyReasonForm()" novalidate>
+
+    <button type="button" class="close-btn" (click)="closeReasonForm()" aria-label="Close">×</button>
+
+    <span class="status-pill" [ngClass]="reasonStatus?.toLowerCase()">{{ reasonStatus }}</span>
+    <h2>{{ reasonStatus === 'Late' ? 'Arrival time' : 'Excused absence' }}</h2>
+
+    <div class="who-card">
+      <span class="mini-avatar">{{ row.student.fullName.charAt(0) }}</span>
+      <div>
+        <strong>{{ row.student.fullName }}</strong>
+        <small>{{ row.student.studentId }} · {{ currentSubject?.code }} · {{ formatDate(attDate) }}</small>
+      </div>
+    </div>
+
+    <!-- Late: only the two times -->
+    <div class="time-grid" *ngIf="reasonStatus === 'Late'">
+      <label class="field">
+        <span>Scheduled start time</span>
+        <input type="time" name="scheduledStart" [(ngModel)]="reasonForm.scheduledStart" [readonly]="!!lateSlotLabel">
+        <small class="hint" *ngIf="lateSlotLabel">From the class schedule: {{ lateSlotLabel }}</small>
+        <small class="hint" *ngIf="!lateSlotLabel">No class scheduled this day — enter the start time.</small>
+        <small class="error" *ngIf="reasonError('scheduledStart')">{{ reasonError('scheduledStart') }}</small>
+      </label>
+      <label class="field">
+        <span>Actual arrival time</span>
+        <input type="time" name="arrivalTime" [(ngModel)]="reasonForm.arrivalTime">
+        <small class="error" *ngIf="reasonError('arrivalTime')">{{ reasonError('arrivalTime') }}</small>
+      </label>
+
+      <!-- Live lateness result -->
+      <div class="late-calc" *ngIf="reasonForm.arrivalTime && reasonForm.scheduledStart"
+           [class.ok]="lateCheck.ok" [class.bad]="!lateCheck.ok">
+        <div class="late-stats">
+          <div><span>Scheduled start</span><b>{{ formatTime(reasonForm.scheduledStart) }}</b></div>
+          <div><span>Arrival</span><b>{{ formatTime(reasonForm.arrivalTime) }}</b></div>
+          <div><span>Minutes late</span><b>{{ lateCheck.minutesLate !== null && lateCheck.minutesLate > 0 ? lateCheck.minutesLate : '—' }}</b></div>
+          <div><span>Class duration</span><b>{{ lateCheck.durationMinutes ? lateCheck.durationMinutes + ' min' : '—' }}</b></div>
+          <div><span>Required ({{ policy.lateThresholdPercent || 0 }}%)</span><b>{{ lateCheck.thresholdExact !== null ? lateCheck.thresholdExact + ' min' : '—' }}</b></div>
+          <div><span>Of class</span><b>{{ lateCheck.percent !== null && lateCheck.percent > 0 ? lateCheck.percent + '%' : '—' }}</b></div>
+        </div>
+        <p class="late-verdict">
+          <ng-container *ngIf="lateCheck.ok && policy.lateThresholdPercent">✓ {{ lateCheck.minutesLate }} min meets the required {{ lateCheck.thresholdExact }} min ({{ policy.lateThresholdPercent }}% of {{ lateCheck.durationMinutes }} min) — can be saved as Late.</ng-container>
+          <ng-container *ngIf="lateCheck.ok && !policy.lateThresholdPercent">✓ Can be saved as Late. The lateness threshold is turned off in the school policy.</ng-container>
+          <ng-container *ngIf="!lateCheck.ok">⚠ {{ lateCheck.error }}</ng-container>
+        </p>
+        <p class="late-next" *ngIf="lateCheck.belowThreshold">
+          {{ lateCheck.minutesLate }} min late is below the required {{ lateCheck.thresholdExact }} min. Correct the arrival time, or cancel and choose the status the school policy requires.
+        </p>
+      </div>
+    </div>
+
+    <!-- Excused: reason choices -->
+    <ng-container *ngIf="reasonStatus === 'Excused'">
+      <div class="field">
+        <span>Reason</span>
+        <div class="reason-chips" role="radiogroup">
+          <button type="button" *ngFor="let o of reasonOptions" role="radio"
+                  [attr.aria-checked]="reasonForm.reasonCategory === o"
+                  [class.on]="reasonForm.reasonCategory === o"
+                  (click)="reasonForm.reasonCategory = o">
+            {{ o }}
+          </button>
+        </div>
+        <small class="error" *ngIf="reasonError('reasonCategory')">{{ reasonError('reasonCategory') }}</small>
+      </div>
+
+      <label class="field" *ngIf="reasonForm.reasonCategory === 'Other'">
+        <span>Type the reason</span>
+        <input name="reasonOther" [(ngModel)]="reasonForm.reasonOther" maxlength="150" placeholder="e.g. Represented the school at a regional contest">
+        <small class="error" *ngIf="reasonError('reasonOther')">{{ reasonError('reasonOther') }}</small>
+      </label>
+    </ng-container>
+
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" (click)="closeReasonForm()">Cancel</button>
+      <button type="submit" class="btn primary" [disabled]="reasonStatus === 'Late' && !!reasonForm.arrivalTime && !lateCheck.ok">Mark as {{ reasonStatus }}</button>
+    </div>
+
+    <p class="modal-foot">Saved to Firestore when you click <b>Save Attendance</b>.</p>
+
+  </form>
+
+</div>
+
+<!-- ================= TOAST ================= -->
+
+<div class="toast" *ngIf="showToast" [ngClass]="toastType" role="status">
+  <span>{{ toastType === 'success' ? '✓' : '!' }}</span>
+  {{ toastMessage }}
+</div>

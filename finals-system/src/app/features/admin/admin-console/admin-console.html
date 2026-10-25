@@ -1,0 +1,1105 @@
+<div class="shell">
+
+  <!-- ================= SIDEBAR ================= -->
+
+  <div class="scrim" *ngIf="sidebarOpen" (click)="sidebarOpen = false"></div>
+
+  <aside class="sidebar" [class.open]="sidebarOpen">
+
+    <div class="brand">
+      <div class="brand-mark">USTP</div>
+      <div>
+        <strong>Administrator</strong>
+        <span>Academic Management</span>
+      </div>
+    </div>
+
+    <div class="profile">
+      <div class="avatar">{{ adminName.charAt(0) }}</div>
+      <div class="profile-text">
+        <strong>{{ adminName }}</strong>
+        <span>Administrator</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button [class.active]="section === 'dashboard'" (click)="go('dashboard')">
+        <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg>
+        Dashboard
+      </button>
+      <button [class.active]="section === 'subjects'" (click)="go('subjects')">
+        <svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2ZM9 4h2v5l-1-.8L9 9V4Zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16Z"/></svg>
+        Subject Management
+        <span class="nav-badge" *ngIf="draftCount">{{ draftCount }}</span>
+      </button>
+      <button [class.active]="section === 'assignments'" (click)="go('assignments')">
+        <svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4 0-8 2-8 5v2h11.3a6 6 0 0 1 .7-6.6c-1.2-.3-2.5-.4-4-.4Zm7.6 1.4L17 18l-1.4-1.4-1.4 1.4 2.8 2.8 4-4-1.4-1.4Z"/></svg>
+        Teacher Assignments
+      </button>
+      <button [class.active]="section === 'schedules'" (click)="go('schedules')">
+        <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 16H5V10h14v10ZM7 12h5v5H7v-5Z"/></svg>
+        Class Schedules
+        <span class="nav-badge" *ngIf="unscheduledSubjects.length">{{ unscheduledSubjects.length }}</span>
+      </button>
+      <button [class.active]="section === 'enrollment'" (click)="go('enrollment')">
+        <svg viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3Zm-7 9.2V16c0 1.7 3.1 4 7 4s7-2.3 7-4v-3.8l-7 3.8-7-3.8Z"/></svg>
+        Student Enrollment
+      </button>
+      <button [class.active]="section === 'audit'" (click)="go('audit')">
+        <svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.1 3.4 9.8 8 11 4.6-1.2 8-5.9 8-11V5l-8-3Zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6Z"/></svg>
+        Attendance Audit Trail
+        <span class="nav-badge" *ngIf="forwardedCount">{{ forwardedCount }}</span>
+      </button>
+      <button [class.active]="section === 'chat'" (click)="go('chat')">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Zm3 5v2h10V9H7Zm0 4v2h7v-2H7Z"/></svg>
+        Chat Support
+        <span class="nav-badge" *ngIf="adminUnread">{{ adminUnread }}</span>
+      </button>
+    </nav>
+
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+
+  <main class="main">
+
+    <header class="topbar">
+      <button class="menu-btn" (click)="sidebarOpen = true" aria-label="Open menu">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg>
+      </button>
+      <div class="titles">
+        <span class="eyebrow">Administrator Dashboard</span>
+        <h1 [ngSwitch]="section">
+          <ng-container *ngSwitchCase="'dashboard'">Overview</ng-container>
+          <ng-container *ngSwitchCase="'subjects'">Subject Management</ng-container>
+          <ng-container *ngSwitchCase="'assignments'">Teacher Assignments</ng-container>
+          <ng-container *ngSwitchCase="'schedules'">Class Schedules</ng-container>
+          <ng-container *ngSwitchCase="'enrollment'">Student Enrollment</ng-container>
+          <ng-container *ngSwitchCase="'audit'">Attendance Audit Trail</ng-container>
+          <ng-container *ngSwitchCase="'chat'">Chat Support</ng-container>
+          <ng-container *ngSwitchCase="'notifications'">Notifications</ng-container>
+        </h1>
+      </div>
+
+      <div class="top-actions">
+
+        <div class="bell-wrap">
+          <button class="top-btn bell" [class.active]="showBell" [class.ringing]="unseenActivity > 0" (click)="toggleBell()"
+                  [attr.aria-label]="unseenActivity ? unseenActivity + ' unread notifications' : 'Notifications'">
+            <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2Z"/></svg>
+            <span class="bell-badge" *ngIf="unseenActivity">{{ unseenActivity > 99 ? '99+' : unseenActivity }}</span>
+          </button>
+
+          <div class="bell-scrim" *ngIf="showBell" (click)="closeBell()"></div>
+
+          <div class="notif-panel" *ngIf="showBell" role="dialog" aria-label="Notifications">
+            <div class="notif-head">
+              <div>
+                <h3>Notifications</h3>
+                <span class="notif-sub">{{ freshIds.size ? freshIds.size + ' new' : 'You\'re all caught up' }}</span>
+              </div>
+              <button class="link-btn" (click)="closeBell(); go('notifications')">View all →</button>
+            </div>
+
+            <div class="notif-empty" *ngIf="!activity.length">
+              <span>🔔</span>
+              No notifications yet. Subject, assignment and enrollment changes will appear here.
+            </div>
+
+            <div class="notif-list">
+              <div class="notif-item" *ngFor="let a of activity.slice(0, 10)" [class.fresh]="freshIds.has(a.id)" [ngClass]="a.type"
+                   [class.clickable]="!!a.chatId || !!a.reportId" (click)="openActivity(a)">
+                <span class="notif-icon">{{ activityIcon(a.type) }}</span>
+                <div class="notif-body">
+                  <p>{{ a.message }}</p>
+                  <small>{{ a.createdAt ? (a.createdAt | date:'MMM d, h:mm a') : 'Just now' }}</small>
+                </div>
+                <span class="new-dot" *ngIf="freshIds.has(a.id)" aria-label="New"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button class="top-btn logout-btn" (click)="logout()" aria-label="Log out">
+          <svg viewBox="0 0 24 24"><path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm9-14H12v2h7v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/></svg>
+          <span>Log out</span>
+        </button>
+
+      </div>
+    </header>
+
+    <div class="state" *ngIf="loading">
+      <div class="loader"></div>
+      <p>Loading academic records…</p>
+    </div>
+
+    <ng-container *ngIf="!loading">
+
+      <!-- ================= DASHBOARD ================= -->
+
+      <section *ngIf="section === 'dashboard'" class="fade">
+
+        <div class="stats">
+          <div class="stat clickable" (click)="go('enrollment')">
+            <div class="stat-icon blue"><svg viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3Zm-7 9.2V16c0 1.7 3.1 4 7 4s7-2.3 7-4v-3.8l-7 3.8-7-3.8Z"/></svg></div>
+            <div>
+              <span>Total Students</span>
+              <strong>{{ students.length }}</strong>
+              <small>{{ studentsWithoutYear ? studentsWithoutYear + ' without year level' : 'All have a year level' }}</small>
+            </div>
+          </div>
+          <div class="stat clickable" (click)="go('assignments')">
+            <div class="stat-icon violet"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5Z"/></svg></div>
+            <div>
+              <span>Total Teachers</span>
+              <strong>{{ teachers.length }}</strong>
+              <small>{{ unassignedActive.length }} subject{{ unassignedActive.length === 1 ? '' : 's' }} unassigned</small>
+            </div>
+          </div>
+          <div class="stat clickable" (click)="go('subjects')">
+            <div class="stat-icon amber"><svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2ZM9 4h2v5l-1-.8L9 9V4Zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16Z"/></svg></div>
+            <div>
+              <span>Total Subjects</span>
+              <strong>{{ activeSubjects.length }}</strong>
+              <small>{{ archivedCount }} archived not counted</small>
+            </div>
+          </div>
+          <div class="stat clickable" (click)="subjectStatusFilter = 'published'; go('subjects')">
+            <div class="stat-icon green"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z"/></svg></div>
+            <div>
+              <span>Published Subjects</span>
+              <strong>{{ publishedCount }}</strong>
+              <small>{{ draftCount }} draft{{ draftCount === 1 ? '' : 's' }} waiting</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+              <h2>Teacher assignments</h2>
+              <button class="link-btn" (click)="go('assignments')">Manage →</button>
+            </div>
+            <div class="empty" *ngIf="!teachers.length">No teacher accounts found.</div>
+            <div class="teacher-line" *ngFor="let t of teachers">
+              <div class="mini-avatar">{{ t.fullName.charAt(0) }}</div>
+              <div class="grow">
+                <strong>{{ t.fullName }}</strong>
+                <small>
+                  <ng-container *ngFor="let s of assignedTo(t.uid); let last = last">{{ s.code }}{{ last ? '' : ' · ' }}</ng-container>
+                  <ng-container *ngIf="!assignedTo(t.uid).length">No subjects yet</ng-container>
+                </small>
+              </div>
+              <span class="count-badge" [class.ok]="assignedTo(t.uid).length === perTeacher">{{ assignedTo(t.uid).length }}/{{ perTeacher }}</span>
+            </div>
+          </div>
+
+        <!-- School attendance policy: drives absence warnings and late conversions everywhere -->
+        <div class="panel policy-panel">
+          <div class="panel-head">
+            <h2>Attendance policy</h2>
+            <span class="count-badge" [class.ok]="policySaved">{{ policySaved ? 'Saved' : 'Using defaults' }}</span>
+          </div>
+          <p class="intro">Applies to every subject. Teachers and students see warnings based on these values.</p>
+
+          <div class="policy-grid">
+            <label class="field">
+              <span>Absence limit per subject</span>
+              <input type="number" min="1" max="60" [(ngModel)]="policyForm.absenceLimit">
+            </label>
+            <label class="field">
+              <span>Warn from (absences)</span>
+              <input type="number" min="1" [max]="policyForm.absenceLimit" [(ngModel)]="policyForm.warningAt">
+            </label>
+            <div class="field span-2">
+              <label class="check">
+                <input type="checkbox" [(ngModel)]="policyForm.lateToAbsence">
+                Handbook rule: consecutive lates count as 1 absence
+              </label>
+              <small class="hint">When on, teachers may convert — each conversion still needs the teacher's confirmation.</small>
+            </div>
+            <label class="field" *ngIf="policyForm.lateToAbsence">
+              <span>Consecutive lates per absence</span>
+              <input type="number" min="2" max="10" [(ngModel)]="policyForm.latesPerAbsence">
+            </label>
+            <div class="field span-2">
+              <span>Late threshold (% of class duration)</span>
+              <input type="number" min="0" max="100" step="1" [(ngModel)]="policyForm.lateThresholdPercent">
+              <small class="hint">Student handbook: 25%. A student counts as Late only once their lateness reaches this share of the scheduled class. 0 turns the check off.</small>
+            </div>
+            <label class="field">
+              <span>Follow-up cooldown (days)</span>
+              <input type="number" min="1" max="60" [(ngModel)]="policyForm.followUpCooldownDays">
+            </label>
+          </div>
+
+          <small class="error" *ngIf="policyDirty && policyError">{{ policyError }}</small>
+
+          <div class="policy-actions">
+            <button class="btn ghost small" (click)="resetPolicy()" [disabled]="!policyDirty">Undo</button>
+            <button class="btn primary small" (click)="savePolicy()" [disabled]="!policyDirty">Save policy</button>
+          </div>
+        </div>
+
+
+      </section>
+
+      <!-- ================= SUBJECTS ================= -->
+
+      <section *ngIf="section === 'subjects'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <div class="seg">
+              <button [class.active]="subjectStatusFilter === 'all'" (click)="subjectStatusFilter = 'all'">All <i>{{ subjects.length }}</i></button>
+              <button [class.active]="subjectStatusFilter === 'published'" (click)="subjectStatusFilter = 'published'">Published <i>{{ publishedCount }}</i></button>
+              <button [class.active]="subjectStatusFilter === 'draft'" (click)="subjectStatusFilter = 'draft'">Draft <i>{{ draftCount }}</i></button>
+              <button [class.active]="subjectStatusFilter === 'archived'" (click)="subjectStatusFilter = 'archived'">Archived <i>{{ archivedCount }}</i></button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn ghost" (click)="loadExampleSubjects()">Load example subjects</button>
+              <button class="btn primary" (click)="openAddSubject()">+ Add Subject</button>
+            </div>
+          </div>
+
+          <div class="filters">
+            <input type="search" [(ngModel)]="subjectSearch" placeholder="Search code, name or teacher">
+            <select [(ngModel)]="subjectYearFilter">
+              <option value="All">All year levels</option>
+              <option *ngFor="let y of yearLevels" [value]="y">{{ y }}</option>
+            </select>
+            <select [(ngModel)]="subjectSemFilter">
+              <option value="All">All semesters</option>
+              <option *ngFor="let s of semesters" [value]="s">{{ s }}</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Subject</th>
+                  <th>Year / Semester</th>
+                  <th>Teacher</th>
+                  <th class="num">Enrolled</th>
+                  <th>Status</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let s of filteredSubjects">
+                  <td><span class="code" [style.--accent]="s.accent">{{ s.code }}</span></td>
+                  <td>
+                    <strong>{{ s.name }}</strong>
+                    <small class="sub">{{ subjectScheduleSummary(s) }}</small>
+                  </td>
+                  <td>{{ s.yearLevel || '—' }}<small class="sub">{{ s.semester || 'No semester' }}</small></td>
+                  <td [class.muted]="!s.teacherUid">{{ teacherName(s.teacherUid) }}</td>
+                  <td class="num">{{ s.studentUids.length }}</td>
+                  <td><span class="badge" [ngClass]="s.status">{{ statusLabel(s.status) }}</span></td>
+                  <td class="actions-col">
+                    <div class="row-actions">
+                      <button class="btn small ghost" (click)="openEditSubject(s)" *ngIf="s.status !== 'archived'">Edit</button>
+                      <button class="btn small success" (click)="setStatus(s, 'published')" *ngIf="s.status === 'draft'">Publish</button>
+                      <button class="btn small ghost" (click)="setStatus(s, 'draft')" *ngIf="s.status === 'published'">Unpublish</button>
+                      <button class="btn small danger-ghost" (click)="setStatus(s, 'archived')" *ngIf="s.status !== 'archived'">Archive</button>
+                      <button class="btn small ghost" (click)="setStatus(s, 'draft')" *ngIf="s.status === 'archived'">Restore</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="!filteredSubjects.length">
+                  <td colspan="7" class="empty-cell">
+                    {{ subjects.length ? 'No subjects match these filters.' : 'No subjects yet. Add one or load the example subjects.' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= ASSIGNMENTS ================= -->
+
+      <section *ngIf="section === 'assignments'" class="fade">
+
+        <p class="intro">
+          Each teacher handles exactly {{ perTeacher }} subjects. A subject can belong to one teacher at a time, so once it's
+          assigned or picked for a teacher it disappears from everyone else's choices. To move a subject, first replace it
+          in its current teacher's list. Teachers are notified instantly.
+        </p>
+
+        <div class="empty panel" *ngIf="!teachers.length">No teacher accounts found. Run <code>node scripts/seed-teachers.mjs</code>.</div>
+
+        <div class="assign-grid">
+          <article class="assign-card" *ngFor="let t of teachers">
+
+            <header>
+              <div class="mini-avatar big">{{ t.fullName.charAt(0) }}</div>
+              <div class="grow">
+                <strong>{{ t.fullName }}</strong>
+                <small>{{ t.username }}</small>
+              </div>
+              <span class="count-badge" [class.ok]="assignedTo(t.uid).length === perTeacher">{{ assignedTo(t.uid).length }}/{{ perTeacher }} assigned</span>
+            </header>
+
+            <div class="current">
+              <span class="label">Currently teaching</span>
+              <div class="chips">
+                <span class="code" *ngFor="let s of assignedTo(t.uid)" [style.--accent]="s.accent">{{ s.code }} · {{ s.name }}</span>
+                <span class="muted" *ngIf="!assignedTo(t.uid).length">No subjects assigned</span>
+              </div>
+            </div>
+
+            <div class="slots">
+              <label *ngFor="let slot of [0, 1]">
+                <span>Subject {{ slot + 1 }}</span>
+                <select [(ngModel)]="draftAssignments[t.uid][slot]">
+                  <option value="">— Select a subject —</option>
+                  <option *ngFor="let s of slotOptions(t.uid, slot)" [value]="s.id">
+                    {{ s.code }} — {{ s.name }}{{ s.status === 'draft' ? ' (draft)' : '' }}
+                  </option>
+                </select>
+              </label>
+            </div>
+
+            <small class="error" *ngIf="assignmentDirty(t.uid) && assignmentError(t.uid)">{{ assignmentError(t.uid) }}</small>
+
+            <footer>
+              <button class="btn ghost small" (click)="resetAssignment(t.uid)" [disabled]="!assignmentDirty(t.uid)">Undo</button>
+              <button class="btn primary small" (click)="saveAssignment(t)" [disabled]="!assignmentDirty(t.uid) || assignmentSaving === t.uid">
+                <span class="spinner" *ngIf="assignmentSaving === t.uid"></span>
+                Save &amp; notify
+              </button>
+            </footer>
+
+          </article>
+        </div>
+
+      </section>
+
+      <!-- ================= CLASS SCHEDULES ================= -->
+
+      <section *ngIf="section === 'schedules'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <div class="seg">
+              <button [class.active]="scheduleView === 'week'" (click)="scheduleView = 'week'">Week view</button>
+              <button [class.active]="scheduleView === 'list'" (click)="scheduleView = 'list'">List view</button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="btn primary" (click)="openAddSlot()" [disabled]="!activeSubjects.length">+ Add Schedule</button>
+            </div>
+          </div>
+
+          <div class="filters">
+            <input type="search" [(ngModel)]="scheduleSearch" placeholder="Search subject, teacher or room">
+            <select [(ngModel)]="scheduleTeacherFilter">
+              <option value="All">All teachers</option>
+              <option *ngFor="let t of teachers" [value]="t.uid">{{ t.fullName }}</option>
+              <option value="none">Unassigned subjects</option>
+            </select>
+          </div>
+
+          <!-- Week view -->
+          <div class="week-grid" *ngIf="scheduleView === 'week'">
+            <div class="week-col" *ngFor="let d of scheduleDays">
+              <div class="week-head">{{ dayName(d) }}</div>
+              <div class="week-empty" *ngIf="!slotsOnDay(d).length">No classes</div>
+              <button class="slot-card" *ngFor="let r of slotsOnDay(d)" [style.--accent]="r.subject.accent" (click)="openEditSlot(r)"
+                      [title]="'Edit ' + r.subject.code + ' ' + dayName(d) + ' schedule'">
+                <span class="slot-time">{{ timeRange(r.slot) }}</span>
+                <strong>{{ r.subject.code }}</strong>
+                <span class="slot-name">{{ r.subject.name }}</span>
+                <span class="slot-meta">📍 {{ r.slot.room }}</span>
+                <span class="slot-meta" [class.muted]="!r.subject.teacherUid">👤 {{ teacherName(r.subject.teacherUid) }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- List view -->
+          <div class="table-wrap" *ngIf="scheduleView === 'list'">
+            <table>
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Time</th>
+                  <th>Subject</th>
+                  <th>Teacher</th>
+                  <th>Classroom</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of filteredSlots">
+                  <td><strong>{{ dayName(r.slot.day) }}</strong></td>
+                  <td class="mono">{{ timeRange(r.slot) }}</td>
+                  <td><span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span><small class="sub">{{ r.subject.name }}</small></td>
+                  <td [class.muted]="!r.subject.teacherUid">{{ teacherName(r.subject.teacherUid) }}</td>
+                  <td>{{ r.slot.room }}</td>
+                  <td class="actions-col">
+                    <div class="row-actions">
+                      <button class="btn small ghost" (click)="openEditSlot(r)">Edit</button>
+                      <button class="btn small danger-ghost" (click)="removeSlot(r)">Remove</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="!filteredSlots.length">
+                  <td colspan="6" class="empty-cell">{{ allSlots.length ? 'No schedules match these filters.' : 'No class schedules yet. Click "Add Schedule".' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+        <div class="panel unscheduled" *ngIf="unscheduledSubjects.length">
+          <div class="panel-head">
+            <h2>Subjects without a schedule</h2>
+            <span class="count-badge">{{ unscheduledSubjects.length }}</span>
+          </div>
+          <p class="intro">Teachers can only take attendance by session once a subject has class times here.</p>
+          <div class="unscheduled-row" *ngFor="let s of unscheduledSubjects">
+            <span class="code" [style.--accent]="s.accent">{{ s.code }}</span>
+            <div class="grow">
+              <strong>{{ s.name }}</strong>
+              <small>{{ teacherName(s.teacherUid) }}<ng-container *ngIf="s.days.length"> · currently {{ scheduleLabel(s.days) }} {{ s.time }}</ng-container></small>
+            </div>
+            <button class="btn small ghost" *ngIf="s.days.length && s.time" (click)="importLegacySchedule(s)">Use current times</button>
+            <button class="btn small primary" (click)="openAddSlot(s.id)">Add schedule</button>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= CHAT SUPPORT ================= -->
+
+      <section *ngIf="section === 'chat'" class="fade chat-page">
+
+        <aside class="panel chat-list">
+          <div class="bot-toggle" [class.off]="!botEnabled">
+            <div>
+              <strong>Chatbot {{ botEnabled ? 'ON' : 'OFF' }}</strong>
+              <small>{{ botEnabled ? 'The Attendance Assistant answers students and forwards to teachers.' : 'Manual mode — administrators answer students directly.' }}</small>
+            </div>
+            <button type="button" class="switch" role="switch" [attr.aria-checked]="botEnabled" [disabled]="botSaving"
+                    (click)="toggleBot()" aria-label="Turn the chatbot on or off"><span></span></button>
+          </div>
+          <div class="seg">
+            <button [class.active]="chatFilter === 'all'" (click)="chatFilter = 'all'">All <i>{{ chats.length }}</i></button>
+            <button [class.active]="chatFilter === 'bot'" (click)="chatFilter = 'bot'">Assistant</button>
+            <button [class.active]="chatFilter === 'teacher'" (click)="chatFilter = 'teacher'">Teacher <i>{{ escalatedCount }}</i></button>
+            <button [class.active]="chatFilter === 'admin'" (click)="chatFilter = 'admin'">Admin <i>{{ adminCount }}</i></button>
+          </div>
+          <input type="search" [(ngModel)]="chatSearch" placeholder="Search student, ID, subject or teacher">
+
+          <div class="panel-head"><h2>Chat Support</h2><span class="pill" [class.ok]="!escalatedCount">{{ chats.length }}</span></div>
+          <div class="empty" *ngIf="chatsLoaded && !filteredChats.length">{{ chats.length ? 'No conversations match.' : 'No conversations yet.' }}</div>
+
+          <button class="chat-item" *ngFor="let c of filteredChats" [class.active]="c.id === activeChatId" (click)="openChat(c.id)">
+            <div class="chat-item-top">
+              <strong>{{ c.studentName }}</strong>
+              <small>{{ c.lastMessageAt ? (c.lastMessageAt | date:'MMM d, h:mm a') : 'now' }}</small>
+            </div>
+            <small class="chat-sub">{{ c.studentId }} · {{ c.subjectCode || 'No subject yet' }}</small>
+            <p>{{ c.lastMessage }}</p>
+            <div class="chat-item-tags">
+              <span class="badge" [ngClass]="handlerOf(c) === 'teacher' ? 'published' : handlerOf(c) === 'admin' ? 'admin-tag' : 'draft'">
+                {{ handlerOf(c) === 'teacher' ? 'With ' + c.teacherName : handlerOf(c) === 'admin' ? (c.handledBy === 'admin' ? 'Taken over' : 'Manual') : 'Assistant' }}
+              </span>
+              <span class="chat-unread" *ngIf="handlerOf(c) === 'admin' && c.unreadAdmin">{{ c.unreadAdmin }} new</span>
+            </div>
+          </button>
+        </aside>
+
+        <div class="chat-main">
+          <div class="chat-actions" *ngIf="activeChat as c">
+            <span *ngIf="c.handledBy === 'admin'">Taken over by {{ c.adminUid === uid ? 'you' : c.adminName }}</span>
+            <span *ngIf="c.handledBy !== 'admin' && handlerOf(c) === 'admin'">Manual mode — you can reply</span>
+            <span *ngIf="handlerOf(c) !== 'admin'">{{ handlerOf(c) === 'teacher' ? 'With ' + c.teacherName : 'Answered by the assistant' }}</span>
+            <button class="btn primary small" *ngIf="c.handledBy !== 'admin'" (click)="takeOver(c)" [disabled]="adminSending">Take over conversation</button>
+            <button class="btn ghost small" *ngIf="c.handledBy === 'admin'" (click)="release(c)" [disabled]="adminSending">
+              Return to {{ c.status === 'escalated' ? 'teacher' : botEnabled ? 'assistant' : 'manual queue' }}
+            </button>
+          </div>
+          <app-chat-window *ngIf="activeChat as c"
+            [chat]="c" [messages]="chatMessages" role="admin" [botEnabled]="botEnabled" [sending]="adminSending"
+            [readonly]="handlerOf(c) !== 'admin'"
+            [readonlyNote]="handlerOf(c) === 'teacher' ? 'The teacher is handling this conversation. Take over to reply.' : 'The assistant is answering. Take over to reply, or turn the chatbot off for manual mode.'"
+            emptyNote="No messages yet."
+            [placeholder]="'Reply to ' + c.studentName + '…'"
+            [title]="c.studentName + ' · ' + c.studentId"
+            [subtitle]="(c.subjectCode ? c.subjectCode + ' — ' + c.subjectName : 'No subject chosen yet') + (c.teacherName ? ' · Teacher: ' + c.teacherName : '')"
+            (send)="sendAdminChat($event)">
+          </app-chat-window>
+          <div class="chat-placeholder" *ngIf="!activeChat">
+            <span>💬</span>
+            <h3>Select a conversation</h3>
+            <p>Escalations, teacher replies and students waiting for an administrator also appear in your notification bell.</p>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= ATTENDANCE AUDIT TRAIL ================= -->
+
+      <section *ngIf="section === 'audit'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <div class="seg">
+              <button [class.active]="auditTab === 'requests'" (click)="auditTab = 'requests'">Correction requests <i>{{ corrRequests.length }}</i></button>
+              <button [class.active]="auditTab === 'corrections'" (click)="auditTab = 'corrections'">Completed corrections <i>{{ auditEntries.length }}</i></button>
+            </div>
+            <span class="muted">{{ openRequestCount }} open · {{ forwardedCount }} forwarded to administrators</span>
+          </div>
+
+          <div class="au-filters">
+            <input type="search" [(ngModel)]="auditSearch" placeholder="Search student name or ID" aria-label="Search student">
+            <select [(ngModel)]="auditSubject" aria-label="Subject">
+              <option value="All">All subjects</option>
+              <option *ngFor="let s of subjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+            </select>
+            <select [(ngModel)]="auditStatus" aria-label="Status">
+              <option value="All">All statuses</option>
+              <option *ngFor="let s of requestStatuses" [value]="s">{{ s }}</option>
+            </select>
+            <label class="au-date">From <input type="date" [(ngModel)]="auditFrom"></label>
+            <label class="au-date">To <input type="date" [(ngModel)]="auditTo"></label>
+            <select [(ngModel)]="auditUser" aria-label="Responsible user">
+              <option value="All">Anyone</option>
+              <option *ngFor="let u of auditUsers" [value]="u">{{ u }}</option>
+            </select>
+            <button class="btn ghost small" (click)="clearAuditFilters()" [disabled]="!auditFiltersActive">Clear</button>
+          </div>
+
+          <!-- Requests -->
+          <div class="table-wrap" *ngIf="auditTab === 'requests'">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Subject</th>
+                  <th>Class date</th>
+                  <th>Recorded</th>
+                  <th>Request</th>
+                  <th>Status</th>
+                  <th>Handled by</th>
+                  <th>Submitted</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of filteredRequests" [class.au-open]="r.forwardedToAdmin && r.status === 'Under Review'">
+                  <td><strong>{{ r.studentName }}</strong><small class="au-sub mono">{{ r.studentId || '—' }}</small></td>
+                  <td><strong>{{ r.subjectCode }}</strong><small class="au-sub">{{ r.teacher || 'No teacher' }}</small></td>
+                  <td class="mono">{{ r.classDate || '—' }}</td>
+                  <td><span class="status-pill" [ngClass]="r.recordedStatus.toLowerCase()" *ngIf="r.recordedStatus">{{ r.recordedStatus }}</span><span *ngIf="!r.recordedStatus">—</span></td>
+                  <td class="au-wrap">{{ r.problemType }}</td>
+                  <td>
+                    <span class="req-badge" [ngClass]="requestClass(r.status)">{{ r.status }}</span>
+                    <small class="au-sub forward" *ngIf="r.forwardedToAdmin">Forwarded by {{ r.forwardedByName || 'teacher' }}</small>
+                    <small class="au-sub" *ngIf="r.correctedStatus">→ {{ r.correctedStatus }}</small>
+                  </td>
+                  <td>{{ r.approvedByName || r.respondedByName || '—' }}</td>
+                  <td class="nowrap">{{ r.createdAt ? (r.createdAt | date:'MMM d, y h:mm a') : '—' }}</td>
+                  <td><button class="btn small" [class.primary]="r.status === 'Pending' || r.status === 'Under Review'" [class.ghost]="r.status !== 'Pending' && r.status !== 'Under Review'" (click)="openAdminReview(r)">{{ r.status === 'Pending' || r.status === 'Under Review' ? 'Review' : 'View' }}</button></td>
+                </tr>
+                <tr *ngIf="!filteredRequests.length">
+                  <td colspan="9" class="empty-cell">{{ corrRequests.length ? 'No requests match these filters.' : 'No attendance correction requests yet.' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Completed corrections (append-only history) -->
+          <div class="table-wrap" *ngIf="auditTab === 'corrections'">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Student</th>
+                  <th>Subject</th>
+                  <th>Class date</th>
+                  <th>Change</th>
+                  <th>Reason</th>
+                  <th>Requested by</th>
+                  <th>Corrected by</th>
+                  <th>Approved by</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let e of filteredAudit">
+                  <td class="nowrap">{{ e.createdAt ? (e.createdAt | date:'MMM d, y h:mm a') : 'saving…' }}</td>
+                  <td><strong>{{ e.studentName }}</strong><small class="au-sub mono">{{ e.studentId || '—' }}</small></td>
+                  <td><strong>{{ e.subjectCode }}</strong><small class="au-sub">{{ e.subjectName }}</small></td>
+                  <td class="mono">{{ e.classDate }}</td>
+                  <td class="nowrap">
+                    <span class="status-pill" [ngClass]="e.originalStatus.toLowerCase()" *ngIf="e.originalStatus">{{ e.originalStatus }}</span>
+                    <span class="muted" *ngIf="!e.originalStatus">Not recorded</span>
+                    →
+                    <span class="status-pill" [ngClass]="e.correctedStatus.toLowerCase()">{{ e.correctedStatus }}</span>
+                  </td>
+                  <td class="au-wrap">{{ e.reason }}</td>
+                  <td>{{ e.requestedByName }}</td>
+                  <td>{{ e.correctedByName }}<small class="au-sub">{{ e.correctedByRole === 'admin' ? 'Administrator' : 'Teacher' }}</small></td>
+                  <td>{{ e.approvedByName || '—' }}</td>
+                  <td><span class="req-badge" [ngClass]="requestClass(e.requestStatus)">{{ e.requestStatus }}</span></td>
+                </tr>
+                <tr *ngIf="!filteredAudit.length">
+                  <td colspan="10" class="empty-cell">{{ auditEntries.length ? 'No corrections match these filters.' : 'No corrections have been made yet.' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="muted au-note">Audit entries are permanent: they can't be edited or deleted, and each one keeps the record's original status.</p>
+
+        </div>
+
+      </section>
+
+      <!-- ================= ENROLLMENT ================= -->
+
+      <section *ngIf="section === 'enrollment'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <div class="control">
+              <label for="enrollSubject">Subject</label>
+              <select id="enrollSubject" [ngModel]="enrollSubjectId" (ngModelChange)="selectEnrollSubject($event)">
+                <option *ngFor="let s of activeSubjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+              </select>
+            </div>
+            <div class="toolbar-actions">
+              <label class="check">
+                <input type="checkbox" [(ngModel)]="enrollEligibleOnly">
+                Eligible students only
+              </label>
+              <input type="search" [(ngModel)]="enrollSearch" placeholder="Search name or Student ID">
+            </div>
+          </div>
+
+          <div class="empty" *ngIf="!enrollSubject">Create a subject first.</div>
+
+          <ng-container *ngIf="enrollSubject as s">
+
+            <div class="enroll-info">
+              <div>
+                <strong>{{ s.code }} · {{ s.name }}</strong>
+                <span>{{ s.yearLevel || 'No year level' }} · {{ s.semester || 'No semester' }} · {{ teacherName(s.teacherUid) }}</span>
+              </div>
+              <div class="enroll-badges">
+                <span class="badge" [ngClass]="s.status">{{ statusLabel(s.status) }}</span>
+                <span class="count-badge ok">{{ enrollDraft.size }} enrolled</span>
+              </div>
+            </div>
+
+            <p class="notice" *ngIf="s.status !== 'published'">
+              Students won't see {{ s.code }} until it's published, even if they're enrolled.
+            </p>
+            <p class="notice" *ngIf="!s.yearLevel">
+              This subject has no year level, so no student counts as eligible. Edit the subject to set one.
+            </p>
+
+            <div class="enroll-bar">
+              <span class="muted">{{ eligibleCount }} eligible ({{ s.yearLevel || '—' }}). Eligibility = student's year level matches the subject's.</span>
+              <button class="btn ghost small" (click)="enrollAllEligible()" [disabled]="!eligibleCount">Enroll all eligible</button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="check-col">Enrolled</th>
+                    <th>Student</th>
+                    <th>Student ID</th>
+                    <th>Year level</th>
+                    <th>Eligibility</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let st of enrollRows" [class.changed]="enrollDraft.has(st.uid) !== s.studentUids.includes(st.uid)">
+                    <td class="check-col">
+                      <input type="checkbox" [checked]="enrollDraft.has(st.uid)" (change)="toggleEnroll(st.uid)" [attr.aria-label]="'Enroll ' + st.fullName">
+                    </td>
+                    <td>
+                      <div class="who">
+                        <span class="mini-avatar">{{ st.fullName.charAt(0) }}</span>
+                        <strong>{{ st.fullName }}</strong>
+                      </div>
+                    </td>
+                    <td class="mono">{{ st.studentId }}</td>
+                    <td>
+                      <select class="inline" [ngModel]="st.yearLevel" (ngModelChange)="setYearLevel(st, $event)" [disabled]="yearLevelSaving === st.uid">
+                        <option value="">Not set</option>
+                        <option *ngFor="let y of yearLevels" [value]="y">{{ y }}</option>
+                      </select>
+                    </td>
+                    <td>
+                      <span class="badge published" *ngIf="isEligible(st)">Eligible</span>
+                      <span class="badge draft" *ngIf="!isEligible(st)">{{ st.yearLevel ? 'Different year' : 'Year not set' }}</span>
+                    </td>
+                  </tr>
+                  <tr *ngIf="!enrollRows.length">
+                    <td colspan="5" class="empty-cell">
+                      {{ enrollEligibleOnly ? 'No eligible students. Untick "Eligible students only" or set student year levels.' : 'No students match your search.' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="save-bar">
+              <span class="muted" *ngIf="enrollDirty">Unsaved enrollment changes.</span>
+              <span class="muted" *ngIf="!enrollDirty">Enrollment is up to date.</span>
+              <div>
+                <button class="btn ghost" (click)="resetEnrollDraft()" [disabled]="!enrollDirty || enrollSaving">Undo</button>
+                <button class="btn primary" (click)="saveEnrollment()" [disabled]="!enrollDirty || enrollSaving">
+                  <span class="spinner" *ngIf="enrollSaving"></span>
+                  Save Enrollment
+                </button>
+              </div>
+            </div>
+
+          </ng-container>
+
+        </div>
+
+      </section>
+
+      <!-- ================= NOTIFICATIONS ================= -->
+
+      <section *ngIf="section === 'notifications'" class="fade">
+
+        <div class="grid-2 wide-left">
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>System activity</h2>
+            </div>
+            <div class="filters">
+              <select [(ngModel)]="activityFilter">
+                <option value="all">All activity</option>
+                <option value="subject">Subjects</option>
+                <option value="assignment">Assignments</option>
+                <option value="enrollment">Enrollment</option>
+                <option value="schedule">Schedules</option>
+                <option value="chat">Chat Support</option>
+                <option value="correction">Attendance corrections</option>
+              </select>
+              <input type="search" [(ngModel)]="activitySearch" placeholder="Search activity">
+            </div>
+            <div class="empty" *ngIf="!filteredActivity.length">No activity found.</div>
+            <div class="activity" *ngFor="let a of filteredActivity" [class.clickable]="!!a.chatId || !!a.reportId" (click)="openActivity(a)">
+              <span class="act-icon">{{ activityIcon(a.type) }}</span>
+              <div>
+                <p>{{ a.message }}</p>
+                <small>{{ a.createdAt ? (a.createdAt | date:'MMM d, y · h:mm a') : 'Just now' }}</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Teacher notifications</h2>
+              <span class="count-badge" [class.ok]="!unreadNotices">{{ unreadNotices }} unread</span>
+            </div>
+            <div class="empty" *ngIf="!notices.length">No assignment notifications sent yet.</div>
+            <div class="notice-row" *ngFor="let n of notices">
+              <span class="dot" [class.unread]="!n.read"></span>
+              <div class="grow">
+                <strong>{{ teacherName(n.targetUid) }}</strong>
+                <p>{{ n.message }}</p>
+                <small>{{ n.createdAt ? (n.createdAt | date:'MMM d, h:mm a') : 'Just now' }} · {{ n.read ? 'Read' : 'Unread' }}</small>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+    </ng-container>
+
+  </main>
+
+</div>
+
+<!-- ================= SUBJECT FORM ================= -->
+
+<div class="overlay" *ngIf="showSubjectForm" (click)="closeSubjectForm()">
+
+  <form class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="saveSubject()" novalidate>
+
+    <button type="button" class="close-btn" (click)="closeSubjectForm()" aria-label="Close">×</button>
+
+    <h2>{{ editingSubjectId ? 'Edit Subject' : 'Add Subject' }}</h2>
+    <p class="modal-sub">{{ editingSubjectId ? 'Changes apply everywhere this subject appears.' : 'New subjects start as drafts — students see them only after you publish.' }}</p>
+
+    <div class="form-grid">
+
+      <label class="field">
+        <span>Subject code</span>
+        <input name="code" [(ngModel)]="form.code" [disabled]="!!editingSubjectId" placeholder="e.g. IT311" autocapitalize="characters">
+        <small class="hint" *ngIf="editingSubjectId">Codes can't change after creation.</small>
+        <small class="error" *ngIf="formError('code')">{{ formError('code') }}</small>
+      </label>
+
+      <label class="field span-2">
+        <span>Subject name</span>
+        <input name="name" [(ngModel)]="form.name" placeholder="e.g. Information Assurance Security">
+        <small class="error" *ngIf="formError('name')">{{ formError('name') }}</small>
+      </label>
+
+      <label class="field">
+        <span>Year level</span>
+        <select name="yearLevel" [(ngModel)]="form.yearLevel">
+          <option value="">Select</option>
+          <option *ngFor="let y of yearLevels" [value]="y">{{ y }}</option>
+        </select>
+        <small class="error" *ngIf="formError('yearLevel')">{{ formError('yearLevel') }}</small>
+      </label>
+
+      <label class="field">
+        <span>Semester</span>
+        <select name="semester" [(ngModel)]="form.semester">
+          <option value="">Select</option>
+          <option *ngFor="let s of semesters" [value]="s">{{ s }}</option>
+        </select>
+        <small class="error" *ngIf="formError('semester')">{{ formError('semester') }}</small>
+      </label>
+
+      <label class="field">
+        <span>First day of classes</span>
+        <input name="termStart" type="date" [(ngModel)]="form.termStart">
+        <small class="error" *ngIf="formError('termStart')">{{ formError('termStart') }}</small>
+      </label>
+
+      <p class="field span-2 form-note">
+        🗓️ Class days, times and classrooms are set in <b>Class Schedules</b>.
+      </p>
+
+      <label class="field">
+        <span>Allowed absences</span>
+        <input name="maxAbsences" type="number" min="1" max="60" [(ngModel)]="form.maxAbsences" [placeholder]="'Default: ' + suggestedMaxAbsences">
+        <small class="error" *ngIf="formError('maxAbsences')">{{ formError('maxAbsences') }}</small>
+      </label>
+
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" (click)="closeSubjectForm()" [disabled]="formSaving">Cancel</button>
+      <button type="submit" class="btn primary" [disabled]="formSaving">
+        <span class="spinner" *ngIf="formSaving"></span>
+        {{ editingSubjectId ? 'Save Changes' : 'Create Subject' }}
+      </button>
+    </div>
+
+  </form>
+
+</div>
+
+<!-- ================= SCHEDULE FORM ================= -->
+
+<div class="overlay" *ngIf="showSlotForm" (click)="closeSlotForm()">
+
+  <form class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="saveSlot()" novalidate>
+
+    <button type="button" class="close-btn" (click)="closeSlotForm()" aria-label="Close">×</button>
+
+    <h2>{{ editingSlotId ? 'Edit Schedule' : 'Add Schedule' }}</h2>
+    <p class="modal-sub">Add one entry per weekly meeting. A subject can meet on several days.</p>
+
+    <div class="form-grid">
+
+      <label class="field span-2">
+        <span>Subject</span>
+        <select name="slotSubject" [(ngModel)]="slotForm.subjectId" [disabled]="!!editingSlotId">
+          <option value="">Select a subject</option>
+          <option *ngFor="let s of activeSubjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+        </select>
+        <small class="error" *ngIf="slotError('subjectId')">{{ slotError('subjectId') }}</small>
+      </label>
+
+      <div class="field">
+        <span>Teacher</span>
+        <div class="readonly-field" [class.muted]="!slotSubject?.teacherUid">
+          {{ slotSubject ? teacherName(slotSubject.teacherUid) : '—' }}
+        </div>
+        <small class="hint">From Teacher Assignments</small>
+      </div>
+
+      <div class="field span-3">
+        <span>Day of the week</span>
+        <div class="day-picker">
+          <button type="button" *ngFor="let d of scheduleDays" [class.on]="slotForm.day === d" (click)="slotForm.day = d">{{ dayName(d).slice(0, 3) }}</button>
+        </div>
+        <small class="error" *ngIf="slotError('day')">{{ slotError('day') }}</small>
+      </div>
+
+      <label class="field">
+        <span>Start time</span>
+        <input name="slotStart" type="time" [(ngModel)]="slotForm.start">
+        <small class="error" *ngIf="slotError('start')">{{ slotError('start') }}</small>
+      </label>
+
+      <label class="field">
+        <span>End time</span>
+        <input name="slotEnd" type="time" [(ngModel)]="slotForm.end">
+        <small class="error" *ngIf="slotError('end')">{{ slotError('end') }}</small>
+      </label>
+
+      <label class="field">
+        <span>Classroom</span>
+        <input name="slotRoom" [(ngModel)]="slotForm.room" placeholder="e.g. CL-1">
+        <small class="error" *ngIf="slotError('room')">{{ slotError('room') }}</small>
+      </label>
+
+    </div>
+
+    <div class="conflicts" *ngIf="slotConflicts.length">
+      <strong>⚠ Schedule conflict</strong>
+      <ul>
+        <li *ngFor="let c of slotConflicts">{{ c }}</li>
+      </ul>
+    </div>
+
+    <div class="current-slots" *ngIf="slotSubject?.schedules?.length">
+      <span class="label">{{ slotSubject?.code }} currently meets</span>
+      <div class="chips">
+        <span class="code" *ngFor="let x of slotSubject?.schedules" [style.--accent]="slotSubject?.accent"
+              [class.editing]="x.id === editingSlotId">
+          {{ dayName(x.day).slice(0, 3) }} {{ timeRange(x) }} · {{ x.room }}
+        </span>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn danger-ghost left" *ngIf="editingSlotId && slotSubject"
+              (click)="showSlotForm = false; removeSlot({ subject: slotSubject!, slot: { id: editingSlotId!, day: slotForm.day!, start: slotForm.start, end: slotForm.end, room: slotForm.room } })">
+        Remove
+      </button>
+      <button type="button" class="btn ghost" (click)="closeSlotForm()" [disabled]="slotSaving">Cancel</button>
+      <button type="submit" class="btn primary" [disabled]="slotSaving">
+        <span class="spinner" *ngIf="slotSaving"></span>
+        {{ editingSlotId ? 'Save Changes' : 'Add Schedule' }}
+      </button>
+    </div>
+
+  </form>
+
+</div>
+
+<!-- ================= CONFIRM DIALOG ================= -->
+
+<div class="overlay top" *ngIf="confirm as c" (click)="cancelConfirm()">
+  <div class="modal small" role="alertdialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <h2>{{ c.title }}</h2>
+    <p class="confirm-msg">{{ c.message }}</p>
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="cancelConfirm()" [disabled]="confirmBusy">Cancel</button>
+      <button class="btn" [class.primary]="!c.danger" [class.danger]="c.danger" (click)="runConfirm()" [disabled]="confirmBusy">
+        <span class="spinner" *ngIf="confirmBusy"></span>
+        {{ c.confirmLabel }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= CORRECTION REQUEST REVIEW ================= -->
+
+<div class="overlay" *ngIf="adminReview as r" (click)="closeAdminReview()">
+  <div class="modal au-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeAdminReview()" aria-label="Close">×</button>
+
+    <span class="req-badge" [ngClass]="requestClass(r.status)">{{ r.status }}</span>
+    <h2>Attendance Correction Request</h2>
+    <p class="muted">{{ r.studentName }} · {{ r.studentId || 'no Student ID' }} · {{ r.subjectCode }} {{ r.subjectName }}</p>
+
+    <div class="au-details">
+      <div><span>Class date</span><b>{{ r.classDate || '—' }}</b></div>
+      <div><span>Recorded as (when reported)</span><b>{{ r.recordedStatus || 'Not recorded' }}</b></div>
+      <div><span>Teacher</span><b>{{ r.teacher || '—' }}</b></div>
+      <div><span>Submitted</span><b>{{ r.createdAt ? (r.createdAt | date:'MMM d, y h:mm a') : '—' }}</b></div>
+      <div class="full"><span>Request</span><b>{{ r.problemType }}</b></div>
+      <div class="full"><span>Student's reason</span><b class="au-reason">{{ r.reason }}</b></div>
+      <div class="full" *ngIf="r.forwardedToAdmin"><span>Forwarded</span><b>by {{ r.forwardedByName || 'the teacher' }}<ng-container *ngIf="r.teacherResponse && r.status === 'Under Review'"> — “{{ r.teacherResponse }}”</ng-container></b></div>
+    </div>
+
+    <div class="au-attach" *ngIf="r.attachmentData">
+      <img *ngIf="r.attachmentType.startsWith('image/')" [src]="r.attachmentData" [alt]="r.attachmentName">
+      <a *ngIf="!r.attachmentType.startsWith('image/')" [href]="r.attachmentData" [download]="r.attachmentName">📄 Download {{ r.attachmentName }}</a>
+    </div>
+
+    <!-- Decided: read only -->
+    <ng-container *ngIf="r.status !== 'Pending' && r.status !== 'Under Review'">
+      <div class="au-result" [ngClass]="requestClass(r.status)">
+        <b>{{ r.status }}</b> by {{ r.approvedByName || r.respondedByName || '—' }}<ng-container *ngIf="r.respondedAt"> · {{ r.respondedAt | date:'MMM d, y h:mm a' }}</ng-container>
+        <p *ngIf="r.teacherResponse">“{{ r.teacherResponse }}”</p>
+        <p *ngIf="auditFor(r) as e">Record changed: {{ e.originalStatus || 'not recorded' }} → <b>{{ e.correctedStatus }}</b> (audit entry {{ e.id }})</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" (click)="closeAdminReview()">Close</button>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="r.status === 'Pending' || r.status === 'Under Review'">
+
+      <div class="field">
+        <label>Decision</label>
+        <div class="seg wide">
+          <button type="button" [class.active]="adminDecision === 'Approved'" (click)="setAdminDecision('Approved')">Approve</button>
+          <button type="button" [class.active]="adminDecision === 'Rejected'" (click)="setAdminDecision('Rejected')">Reject</button>
+          <button type="button" [class.active]="adminDecision === 'Under Review'" (click)="setAdminDecision('Under Review')">Under review</button>
+        </div>
+      </div>
+
+      <div class="field" *ngIf="adminDecision === 'Approved'">
+        <label for="adminCorrected">Correct attendance record to</label>
+        <select id="adminCorrected" [(ngModel)]="adminCorrected" (ngModelChange)="adminConfirming = false">
+          <option value="">Don't change the record</option>
+          <option *ngFor="let s of attendanceStatuses" [value]="s" [disabled]="s === 'Late'">{{ s }}{{ s === 'Late' ? ' (teacher only — needs arrival time)' : '' }}</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="adminReason">Reason (sent to the student, saved in the audit trail)</label>
+        <textarea id="adminReason" rows="3" maxlength="500" [(ngModel)]="adminReason" (ngModelChange)="adminConfirming = false"
+                  placeholder="e.g. Verified with the class sheet — the student was present."></textarea>
+        <small class="error" *ngIf="adminReviewTouched && adminReviewError">{{ adminReviewError }}</small>
+      </div>
+
+      <div class="au-confirm" *ngIf="adminConfirming">
+        <strong>Confirm attendance correction</strong>
+        <p>Change {{ r.studentName }}'s {{ r.subjectCode }} record for {{ r.classDate }} to <b>{{ adminCorrected }}</b>?
+          The original status is kept in the audit trail; the student and teacher are notified.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn ghost" (click)="adminConfirming ? (adminConfirming = false) : closeAdminReview()" [disabled]="adminReviewSaving">{{ adminConfirming ? 'Back' : 'Cancel' }}</button>
+        <button class="btn primary" (click)="saveAdminReview(adminConfirming)" [disabled]="adminReviewSaving">
+          <span class="spinner" *ngIf="adminReviewSaving"></span>
+          {{ adminReviewSaving ? 'Saving…' : adminConfirming ? 'Confirm correction' : 'Save decision' }}
+        </button>
+      </div>
+
+    </ng-container>
+
+  </div>
+</div>
+
+<!-- ================= TOAST ================= -->
+
+<div class="toast" *ngIf="showToast" [ngClass]="toastType" role="status">
+  <span>{{ toastType === 'success' ? '✓' : '!' }}</span>
+  {{ toastMessage }}
+</div>

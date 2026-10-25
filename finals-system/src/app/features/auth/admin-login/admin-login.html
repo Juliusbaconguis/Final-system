@@ -1,100 +1,100 @@
-<!-- admin-login.html -->
-<div class="al-wrapper">
+<div class="container">
 
-  <div class="al-card">
+  <div class="backdrop" aria-hidden="true"></div>
 
-    <!-- Brand -->
-    <div class="al-brand">
-      <span class="al-brand-icon">♻️</span>
-      <div>
-        <div class="al-brand-name">EcoAdmin</div>
-        <div class="al-brand-sub">Waste Management System</div>
+  <form class="card" (ngSubmit)="login()" novalidate>
+
+    <div class="brand">
+
+      <div class="logo">
+        <img
+          *ngIf="!logoFailed"
+          src="ustp-logo.png"
+          alt="USTP logo"
+          (error)="logoFailed = true">
+        <span *ngIf="logoFailed" class="logo-fallback">USTP</span>
       </div>
+
+      <p class="school">University of Science and Technology<br>of Southern Philippines</p>
+
+      <span class="role-chip">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4Zm-1 15-4-4 1.4-1.4L11 13.2l5.6-5.6L18 9l-7 7Z"/></svg>
+        Administrator Portal
+      </span>
+
+      <h2>Administrator Login</h2>
+
+      <p class="subtitle">Restricted access for system administrators</p>
+
     </div>
 
-    <div class="al-divider"></div>
-
-    <!-- Heading -->
-    <div class="al-head">
-      <h2 class="al-title">Admin Login</h2>
-      <p class="al-subtitle">Authenticate your admin account to continue.</p>
-    </div>
-
-    <!-- Email -->
-    <div class="al-field">
-      <label class="al-label">Email Address</label>
-      <div class="al-input-wrap">
-        <span class="al-input-icon">📧</span>
+    <label class="field" [class.has-error]="errorUsername">
+      <span>Username</span>
+      <div class="input-wrap">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5Z"/></svg>
+        </span>
         <input
-          class="al-input"
-          [(ngModel)]="email"
-          type="email"
-          placeholder="Enter admin email">
+          name="username"
+          [(ngModel)]="username"
+          (ngModelChange)="errorUsername = ''"
+          autocomplete="username"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="e.g. admin1"
+          [disabled]="isLoading">
       </div>
-      <span class="al-error" *ngIf="errorEmail">⚠ Email is required.</span>
-    </div>
+      <small class="error" *ngIf="errorUsername">{{ errorUsername }}</small>
+    </label>
 
-    <!-- Password -->
-    <div class="al-field">
-      <label class="al-label">Password</label>
-      <div class="al-input-wrap">
-        <span class="al-input-icon">🔒</span>
+    <label class="field" [class.has-error]="errorPassword">
+      <span>Password</span>
+      <div class="input-wrap">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M17 9V7a5 5 0 0 0-10 0v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2ZM9 7a3 3 0 0 1 6 0v2H9V7Zm4 9.7V18h-2v-1.3a2 2 0 1 1 2 0Z"/></svg>
+        </span>
         <input
-          class="al-input"
+          name="password"
+          [type]="showPassword ? 'text' : 'password'"
           [(ngModel)]="password"
-          type="password"
-          placeholder="Enter your password">
+          (ngModelChange)="errorPassword = ''"
+          autocomplete="current-password"
+          placeholder="Enter your password"
+          [disabled]="isLoading">
+        <button
+          type="button"
+          class="toggle"
+          (click)="showPassword = !showPassword"
+          [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'">
+          {{ showPassword ? 'Hide' : 'Show' }}
+        </button>
       </div>
-      <span class="al-error" *ngIf="errorPass">⚠ Password is required.</span>
+      <small class="error" *ngIf="errorPassword">{{ errorPassword }}</small>
+    </label>
+
+    <div class="row">
+      <label class="remember">
+        <input type="checkbox" name="rememberMe" [(ngModel)]="rememberMe">
+        <span class="box"></span>
+        Remember me
+      </label>
     </div>
 
-    <!-- Admin ID -->
-    <div class="al-field">
-      <label class="al-label">Admin ID</label>
-      <div class="al-input-wrap">
-        <span class="al-input-icon">🪪</span>
-        <input
-          class="al-input"
-          [(ngModel)]="adminId"
-          placeholder="Enter your admin ID">
-      </div>
-      <span class="al-error" *ngIf="errorId">⚠ Admin ID is required.</span>
-    </div>
-
-    <!-- Button -->
-    <button class="al-btn" (click)="login()">
-      Authenticate
+    <button type="submit" class="btn primary" [disabled]="isLoading">
+      <span class="spinner" *ngIf="isLoading"></span>
+      {{ isLoading ? 'Signing in…' : 'Login' }}
     </button>
 
-    <!-- Footer note -->
-    <p class="al-footer-note">
-      🛡️ Restricted access — authorized admins only.
+    <p class="note">
+      🛡️ Authorized administrators only. Teacher and student accounts cannot sign in here.
     </p>
 
-  </div>
+  </form>
 
-</div>
-
-<!-- ======= POPUP MODAL ======= -->
-<div class="al-popup-overlay" *ngIf="showPopup">
-
-  <div
-    class="al-popup-box"
-    [class.al-success-box]="popupType === 'success'"
-    [class.al-error-box]="popupType === 'error'">
-
-    <button class="al-popup-close" (click)="closePopup()">✕</button>
-
-    <div class="al-popup-icon">
-      <span *ngIf="popupType === 'success'">✓</span>
-      <span *ngIf="popupType === 'error'">!</span>
-    </div>
-
-    <h3 class="al-popup-title" *ngIf="popupType === 'success'">Login Successful</h3>
-    <h3 class="al-popup-title" *ngIf="popupType === 'error'">Login Failed</h3>
-
-    <p class="al-popup-msg">{{ popupMessage }}</p>
-
+  <div class="toast" *ngIf="showPopup" [class.success]="popupType === 'success'" [class.error]="popupType === 'error'" role="status">
+    <span class="toast-icon">{{ popupType === 'success' ? '✓' : '!' }}</span>
+    <p>{{ popupMessage }}</p>
+    <button type="button" (click)="closePopup()" aria-label="Close">×</button>
   </div>
 
 </div>

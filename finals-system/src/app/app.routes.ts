@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 
+import { adminGuard } from './guards/admin.guard';
+
 export const routes: Routes = [
 
   // ================= AUTH =================
@@ -19,13 +21,6 @@ export const routes: Routes = [
   },
 
   {
-    path: 'signup',
-    loadComponent: () =>
-      import('./features/auth/signup/signup')
-        .then(m => m.Signup)
-  },
-
-  {
     path: 'admin-login',
     loadComponent: () =>
       import('./features/auth/admin-login/admin-login')
@@ -33,10 +28,18 @@ export const routes: Routes = [
   },
 
   {
+    path: 'teacher-login',
+    loadComponent: () =>
+      import('./features/auth/collector-login/collector-login')
+        .then(m => m.TeacherLogin)
+  },
+
+  // Old URL, still used by the role-select page's Teacher button.
+  {
     path: 'collector-login',
     loadComponent: () =>
       import('./features/auth/collector-login/collector-login')
-        .then(m => m.CollectorLogin)
+        .then(m => m.TeacherLogin)
   },
 
   // ================= RESIDENT =================
@@ -55,101 +58,24 @@ export const routes: Routes = [
         .then(m => m.Profile)
   },
 
-  {
-    path: 'report',
-    loadComponent: () =>
-      import('./features/user/report/report')
-        .then(m => m.Report)
-  },
-
-  {
-    path: 'guide',
-    loadComponent: () =>
-      import('./features/user/guide/guide')
-        .then(m => m.Guide)
-  },
-
-  {
-    path: 'schedule',
-    loadComponent: () =>
-      import('./features/user/schedule/schedule')
-        .then(m => m.schedule)
-  },
-
   // ================= ADMIN =================
 
   {
     path: 'admin-dashboard',
+    canActivate: [adminGuard],
     loadComponent: () =>
-      import('./features/admin/admin-dashboard/admin-dashboard')
-        .then(m => m.AdminDashboard)
+      import('./features/admin/admin-console/admin-console')
+        .then(m => m.AdminConsole)
   },
+
+  // ================= TEACHER =================
 
   {
-    path: 'admin-profile',
+    path: 'teacher-dashboard',
     loadComponent: () =>
-      import('./features/admin/admin-profile/admin-profile')
-        .then(m => m.AdminProfile)
+      import('./features/teacher/dashboard/teacher-dashboard')
+        .then(m => m.TeacherDashboard)
   },
-
-  {
-    path: 'admin-residents',
-    loadComponent: () =>
-      import('./features/admin/admin-residents/admin-residents')
-        .then(m => m.AdminResidents)
-  },
-
-  {
-    path: 'admin-reports',
-    loadComponent: () =>
-      import('./features/admin/admin-reports/admin-reports')
-        .then(m => m.AdminReports)
-  },
-
-  {
-    path: 'admin-schedule',
-    loadComponent: () =>
-      import('./features/admin/admin-schedule/admin-schedule')
-        .then(m => m.AdminSchedule)
-  },
-
-  {
-    path: 'admin-announcements',
-    loadComponent: () =>
-      import('./features/admin/admin-announcements/admin-announcements')
-        .then(m => m.AdminAnnouncements)
-  },
-
-  {
-    path: 'admin-collectors',
-    loadComponent: () =>
-      import('./features/admin/admin-collectors/admin-collectors')
-        .then(m => m.AdminCollectors)
-  },
-
-  {
-    path: 'admin-settings',
-    loadComponent: () =>
-      import('./features/admin/admin-settings/admin-settings')
-        .then(m => m.AdminSettings)
-  },
-
-  // ================= COLLECTOR =================
-
-  {
-    path: 'collector-dashboard',
-    loadComponent: () =>
-      import('./features/collector/dashboard/collector-dashboard')
-        .then(m => m.CollectorDashboard)
-  },
-
-  {
-    path: 'tasks',
-    loadComponent: () =>
-      import('./features/collector/tasks/tasks')
-        .then(m => m.CollectorTasks)
-  },
-
 
   // ================= 404 =================
 

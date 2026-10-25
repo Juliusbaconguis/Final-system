@@ -1,50 +1,117 @@
 <div class="container">
 
-  <div class="card">
+  <div class="backdrop" aria-hidden="true"></div>
 
-    <h2>User Login</h2>
+  <form class="card" (ngSubmit)="login()" novalidate>
 
-    <input [(ngModel)]="username"
-           placeholder="Username">
+    <div class="brand">
 
-    <div class="error" *ngIf="errorUsername">
-      Required
+      <div class="logo">
+        <img
+          *ngIf="!logoFailed"
+          src="ustp-logo.png"
+          alt="USTP logo"
+          (error)="logoFailed = true">
+        <span *ngIf="logoFailed" class="logo-fallback">USTP</span>
+      </div>
+
+      <p class="school">University of Science and Technology<br>of Southern Philippines</p>
+
+      <h2>Student Login</h2>
+
+      <p class="subtitle">Sign in with your Student ID Number</p>
+
     </div>
 
-    <input [(ngModel)]="password"
-           type="password"
-           placeholder="Password">
+    <label class="field" [class.has-error]="errorUsername">
+      <span>Student ID Number</span>
+      <div class="input-wrap">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm4 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-3 7h6c0-1.7-1.3-3-3-3s-3 1.3-3 3Zm8-6v1.5h6V10h-6Zm0 3v1.5h4V13h-4Z"/></svg>
+        </span>
+        <input
+          name="username"
+          [(ngModel)]="username"
+          (ngModelChange)="errorUsername = ''"
+          inputmode="numeric"
+          autocomplete="username"
+          placeholder="e.g. 2024304095">
+      </div>
+      <small class="error" *ngIf="errorUsername">{{ errorUsername }}</small>
+    </label>
 
-    <div class="error" *ngIf="errorPassword">
-      Required
+    <label class="field" [class.has-error]="errorPassword">
+      <span>Password</span>
+      <div class="input-wrap">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M17 9V7a5 5 0 0 0-10 0v2a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2ZM9 7a3 3 0 0 1 6 0v2H9V7Zm4 9.7V18h-2v-1.3a2 2 0 1 1 2 0Z"/></svg>
+        </span>
+        <input
+          name="password"
+          [type]="showPassword ? 'text' : 'password'"
+          [(ngModel)]="password"
+          (ngModelChange)="errorPassword = ''"
+          autocomplete="current-password"
+          placeholder="Enter your password">
+        <button
+          type="button"
+          class="toggle"
+          (click)="showPassword = !showPassword"
+          [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'">
+          {{ showPassword ? 'Hide' : 'Show' }}
+        </button>
+      </div>
+      <small class="error" *ngIf="errorPassword">{{ errorPassword }}</small>
+    </label>
+
+    <div class="row">
+      <label class="remember">
+        <input type="checkbox" name="rememberMe" [(ngModel)]="rememberMe">
+        <span class="box"></span>
+        Remember me
+      </label>
+
+      <button type="button" class="text-link" (click)="openForgot()">
+        Forgot password?
+      </button>
     </div>
 
-    <button type="button" (click)="login()">
-      Login
+    <button type="submit" class="btn primary" [disabled]="loggingIn">
+      <span class="spinner" *ngIf="loggingIn"></span>
+      {{ loggingIn ? 'Signing in…' : 'Login' }}
     </button>
 
-    <p class="link"
-       (click)="showForgot=true">
-      Forgot Password?
+    <button type="button" class="btn outline" (click)="openReset()">
+      Reset Password
+    </button>
+
+    <p class="note">
+      First time? Your initial password is your Student ID Number.
+      Accounts are created by the administrator.
     </p>
 
-    <p class="link"
-       (click)="goSignup()">
-      Create Account
-    </p>
+  </form>
 
-  </div>
+  <!-- ================= FORGOT PASSWORD ================= -->
 
-  <div class="modal" *ngIf="showForgot">
+  <div class="modal" *ngIf="showForgot" (click)="closeForgot()">
 
-    <div class="modal-box">
+    <div class="modal-box" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+      <button type="button" class="modal-close" (click)="closeForgot()" aria-label="Close">×</button>
 
       <h3>Recover Account</h3>
+      <p class="modal-sub">Enter the Gmail linked to your account and we'll email you a reset link.</p>
 
-      <input [(ngModel)]="forgotEmail"
-             placeholder="Enter your Gmail">
+      <div class="input-wrap plain">
+        <input
+          [(ngModel)]="forgotEmail"
+          type="email"
+          placeholder="Enter your Gmail">
+      </div>
 
       <button type="button"
+              class="btn primary"
               (click)="checkAccount()">
         Check Account
       </button>
@@ -71,7 +138,7 @@
           </h4>
 
           <p>
-            @{{ foundAccount.username }}
+            {{ foundAccount.studentId || ('@' + foundAccount.username) }}
           </p>
 
           <small>
@@ -87,7 +154,7 @@
       </p>
 
       <button type="button"
-              class="cancel"
+              class="btn ghost"
               (click)="closeForgot()">
         Cancel
       </button>
@@ -96,44 +163,121 @@
 
   </div>
 
-  <div class="popup-overlay" *ngIf="showPopup">
+  <!-- ================= RESET PASSWORD ================= -->
 
-    <div class="popup-box"
-         [class.success-box]="type === 'success'"
-         [class.error-box]="type === 'error'">
+  <div class="modal" *ngIf="showReset" (click)="closeReset()">
 
-      <button type="button"
-              class="popup-close"
-              (click)="closePopup()">
-        ×
-      </button>
+    <form class="modal-box reset" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="submitReset()" novalidate>
 
-      <div class="popup-icon">
+      <button type="button" class="modal-close" (click)="closeReset()" aria-label="Close">×</button>
 
-        <span *ngIf="type === 'success'">
-          ✓
-        </span>
+      <div class="modal-icon">🔑</div>
 
-        <span *ngIf="type === 'error'">
-          !
-        </span>
+      <h3>{{ resetMode === 'firstLogin' ? 'Set Your New Password' : 'Reset Password' }}</h3>
 
-      </div>
-
-      <h3 *ngIf="type === 'success'">
-        Success
-      </h3>
-
-      <h3 *ngIf="type === 'error'">
-        Error
-      </h3>
-
-      <p>
-        {{ message }}
+      <p class="modal-sub" *ngIf="resetMode === 'reset'">
+        Verify your identity with your Student ID and current password, then choose a new password.
+      </p>
+      <p class="modal-sub" *ngIf="resetMode === 'firstLogin'">
+        You're signed in with your initial password (your Student ID). Set a personal password to keep your account secure.
       </p>
 
-    </div>
+      <ng-container *ngIf="resetMode === 'reset'">
 
+        <div class="step-label">1 · Verify identity</div>
+
+        <label class="field" [class.has-error]="resetError('studentId')">
+          <span>Student ID Number</span>
+          <div class="input-wrap plain">
+            <input
+              name="resetStudentId"
+              [(ngModel)]="resetStudentId"
+              (blur)="resetTouched.studentId = true"
+              inputmode="numeric"
+              autocomplete="username"
+              placeholder="e.g. 2024304095">
+          </div>
+          <small class="error" *ngIf="resetError('studentId')">{{ resetError('studentId') }}</small>
+        </label>
+
+        <label class="field" [class.has-error]="resetError('currentPassword')">
+          <span>Current password</span>
+          <div class="input-wrap plain">
+            <input
+              name="resetCurrentPassword"
+              [type]="resetShowCurrent ? 'text' : 'password'"
+              [(ngModel)]="resetCurrentPassword"
+              (blur)="resetTouched.currentPassword = true"
+              autocomplete="current-password"
+              placeholder="Your Student ID if never changed">
+            <button type="button" class="toggle" (click)="resetShowCurrent = !resetShowCurrent"
+                    [attr.aria-label]="resetShowCurrent ? 'Hide password' : 'Show password'">
+              {{ resetShowCurrent ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          <small class="error" *ngIf="resetError('currentPassword')">{{ resetError('currentPassword') }}</small>
+        </label>
+
+        <div class="step-label">2 · New password</div>
+
+      </ng-container>
+
+      <label class="field" [class.has-error]="resetError('newPassword')">
+        <span>New password</span>
+        <div class="input-wrap plain">
+          <input
+            name="resetNewPassword"
+            [type]="resetShowNew ? 'text' : 'password'"
+            [(ngModel)]="resetNewPassword"
+            (blur)="resetTouched.newPassword = true"
+            autocomplete="new-password"
+            placeholder="At least 8 characters, letters and numbers">
+          <button type="button" class="toggle" (click)="resetShowNew = !resetShowNew"
+                  [attr.aria-label]="resetShowNew ? 'Hide password' : 'Show password'">
+            {{ resetShowNew ? 'Hide' : 'Show' }}
+          </button>
+        </div>
+        <div class="strength" *ngIf="resetNewPassword" [attr.data-score]="passwordStrength.score">
+          <div class="bars"><i></i><i></i><i></i><i></i></div>
+          <span>{{ passwordStrength.label }}</span>
+        </div>
+        <small class="error" *ngIf="resetError('newPassword')">{{ resetError('newPassword') }}</small>
+      </label>
+
+      <label class="field" [class.has-error]="resetError('confirmPassword')">
+        <span>Confirm new password</span>
+        <div class="input-wrap plain">
+          <input
+            name="resetConfirmPassword"
+            [type]="resetShowNew ? 'text' : 'password'"
+            [(ngModel)]="resetConfirmPassword"
+            (blur)="resetTouched.confirmPassword = true"
+            autocomplete="new-password"
+            placeholder="Re-enter your new password">
+        </div>
+        <small class="error" *ngIf="resetError('confirmPassword')">{{ resetError('confirmPassword') }}</small>
+      </label>
+
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" (click)="closeReset()" [disabled]="resetSubmitting">
+          {{ resetMode === 'firstLogin' ? 'Later' : 'Cancel' }}
+        </button>
+        <button type="submit" class="btn primary" [disabled]="resetSubmitting">
+          <span class="spinner" *ngIf="resetSubmitting"></span>
+          {{ resetSubmitting ? 'Saving…' : 'Update Password' }}
+        </button>
+      </div>
+
+    </form>
+
+  </div>
+
+  <!-- ================= NOTIFICATION ================= -->
+
+  <div class="toast" *ngIf="showPopup" [class.success]="type === 'success'" [class.error]="type === 'error'" role="status">
+    <span class="toast-icon">{{ type === 'success' ? '✓' : '!' }}</span>
+    <p>{{ message }}</p>
+    <button type="button" (click)="closePopup()" aria-label="Close">×</button>
   </div>
 
 </div>

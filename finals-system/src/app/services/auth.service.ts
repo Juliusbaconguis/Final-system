@@ -2,15 +2,22 @@ import { Injectable, inject, EnvironmentInjector, runInInjectionContext } from '
 
 import {
   Auth,
-  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  updatePassword,
+  signOut,
+  User
 } from '@angular/fire/auth';
 
 import {
   Firestore,
   doc,
-  setDoc,
+  getDoc,
+  updateDoc,
+  serverTimestamp,
   collection,
   query,
   where,
@@ -29,66 +36,262 @@ export class AuthService {
     private firestore: Firestore
   ) {}
 
-  async signupResident(email: string, password: string, data: any) {
+  // Finds the account a student signs in with. Students are matched on their
+  // Student ID; older accounts can still sign in with their username.
+  private async findLoginAccount(loginId: string): Promise<any | null> {
+
+    const cleanId = loginId.trim();
+
+    const usersRef = collection(this.firestore, 'users');
+
+    const byStudentId = await getDocs(query(
+      usersRef,
+      where('studentId', '==', cleanId),
+      where('role', '==', 'resident')
+    ));
+
+    if (!byStudentId.empty) {
+      return byStudentId.docs[0].data();
+    }
+
+    const byUsername = await getDocs(query(
+      usersRef,
+      where('username', '==', cleanId),
+      where('role', '==', 'resident')
+    ));
+
+    return byUsername.empty ? null : byUsername.docs[0].data();
+
+  }
+
+  async login(username: string, password: string, remember = true) {
 
     return runInInjectionContext(this.injector, async () => {
 
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanUsername = data.username.trim();
+      const userData = await this.findLoginAccount(username);
 
-      const userCredential = await createUserWithEmailAndPassword(
+      if (!userData) {
+        throw new Error('Username not found');
+      }
+
+      await setPersistence(
         this.auth,
-        cleanEmail,
+        remember ? browserLocalPersistence : browserSessionPersistence
+      );
+
+      const credential = await signInWithEmailAndPassword(
+        this.auth,
+        userData.email,
         password
       );
 
-      const uid = userCredential.user.uid;
-
-      await setDoc(doc(this.firestore, 'users', uid), {
-        uid: uid,
-        email: cleanEmail,
-        fullName: data.fullName,
-        username: cleanUsername,
-        zone: data.zone,
-        gender: data.gender,
-        role: 'resident',
-        adminId: '',
-        photoURL: ''
-      });
-
-      return userCredential;
+      return { credential, userData };
 
     });
 
   }
 
-  async login(username: string, password: string) {
+  // Verifies the student with their Student ID and current password, then
+  // sets the new one in Firebase Auth. The old password stops working
+  // immediately. Signs out afterwards unless keepSignedIn is set.
+  async changePassword(
+    loginId: string,
+    currentPassword: string,
+    newPassword: string,
+    keepSignedIn = false
+  ) {
 
     return runInInjectionContext(this.injector, async () => {
 
-      const cleanUsername = username.trim();
+      const userData = await this.findLoginAccount(loginId);
 
-      const usersRef = collection(this.firestore, 'users');
-
-      const q = query(
-        usersRef,
-        where('username', '==', cleanUsername),
-        where('role', '==', 'resident')
-      );
-
-      const snap = await getDocs(q);
-
-      if (snap.empty) {
+      if (!userData) {
         throw new Error('Username not found');
       }
 
-      const userData: any = snap.docs[0].data();
-
-      return signInWithEmailAndPassword(
+      const credential = await signInWithEmailAndPassword(
         this.auth,
         userData.email,
+        currentPassword
+      );
+
+      await updatePassword(credential.user, newPassword);
+
+      try {
+        await updateDoc(doc(this.firestore, 'users', credential.user.uid), {
+          passwordChanged: true,
+          passwordUpdatedAt: serverTimestamp()
+        });
+      } catch (error) {
+        // The password itself is already changed; the flag is informational.
+        console.error('PASSWORD FLAG UPDATE ERROR:', error);
+      }
+
+      if (!keepSignedIn) {
+        await signOut(this.auth);
+      }
+
+    });
+
+  }
+
+  // ================= TEACHERS =================
+  // Teacher accounts live in the 'teachers' collection (doc ID = Firebase UID)
+  // and are created by the administrator (see scripts/seed-teachers.mjs).
+
+  private async findTeacherAccount(usernameOrEmail: string): Promise<any | null> {
+
+    const clean = usernameOrEmail.trim().toLowerCase();
+
+    const teachersRef = collection(this.firestore, 'teachers');
+
+    const field = clean.includes('@') ? 'email' : 'username';
+
+    const snap = await getDocs(query(teachersRef, where(field, '==', clean)));
+
+    return snap.empty ? null : snap.docs[0].data();
+
+  }
+
+  async loginTeacher(username: string, password: string, remember = true) {
+
+    return runInInjectionContext(this.injector, async () => {
+
+      const teacher = await this.findTeacherAccount(username);
+
+      if (!teacher || teacher.username !== username.trim().toLowerCase()) {
+        throw new Error('Teacher not found');
+      }
+
+      await setPersistence(
+        this.auth,
+        remember ? browserLocalPersistence : browserSessionPersistence
+      );
+
+      const credential = await signInWithEmailAndPassword(
+        this.auth,
+        teacher.email,
         password
       );
+
+      return { credential, teacher };
+
+    });
+
+  }
+
+  // Same flow as the student changePassword: verify with the current password,
+  // then update it in Firebase Auth and sign out so the teacher logs in fresh.
+  async changeTeacherPassword(username: string, currentPassword: string, newPassword: string) {
+
+    return runInInjectionContext(this.injector, async () => {
+
+      const teacher = await this.findTeacherAccount(username);
+
+      if (!teacher || teacher.username !== username.trim().toLowerCase()) {
+        throw new Error('Teacher not found');
+      }
+
+      const credential = await signInWithEmailAndPassword(
+        this.auth,
+        teacher.email,
+        currentPassword
+      );
+
+      await updatePassword(credential.user, newPassword);
+
+      try {
+        await updateDoc(doc(this.firestore, 'teachers', credential.user.uid), {
+          passwordChanged: true,
+          passwordUpdatedAt: serverTimestamp()
+        });
+      } catch (error) {
+        console.error('PASSWORD FLAG UPDATE ERROR:', error);
+      }
+
+      await signOut(this.auth);
+
+    });
+
+  }
+
+  async findTeacher(usernameOrEmail: string) {
+    return runInInjectionContext(this.injector, () => this.findTeacherAccount(usernameOrEmail));
+  }
+
+  // ================= ADMINISTRATORS =================
+  // Admins are users/{uid} records with role 'admin' (see scripts/seed-admin.mjs).
+
+  async isAdmin(uid: string): Promise<boolean> {
+    return runInInjectionContext(this.injector, async () => {
+      const snap = await getDoc(doc(this.firestore, 'users', uid));
+      return snap.exists() && (snap.data() as any).role === 'admin';
+    });
+  }
+
+  async loginAdmin(username: string, password: string, remember = true) {
+
+    return runInInjectionContext(this.injector, async () => {
+
+      const clean = username.trim().toLowerCase();
+
+      const snap = await getDocs(query(
+        collection(this.firestore, 'users'),
+        where('username', '==', clean),
+        where('role', '==', 'admin')
+      ));
+
+      if (snap.empty) {
+        throw new Error('Admin not found');
+      }
+
+      const admin: any = snap.docs[0].data();
+
+      await setPersistence(
+        this.auth,
+        remember ? browserLocalPersistence : browserSessionPersistence
+      );
+
+      const credential = await signInWithEmailAndPassword(this.auth, admin.email, password);
+
+      // Re-check the role on the signed-in account's own record so a teacher or
+      // student can never keep a session opened from the admin login page.
+      if (!(await this.isAdmin(credential.user.uid))) {
+        await signOut(this.auth);
+        throw new Error('Not an admin');
+      }
+
+      return { credential, admin };
+
+    });
+
+  }
+
+  // Resolves with the signed-in user once Firebase has settled. Firebase can
+  // report "no user" for a moment right after sign-in or on page load, so a
+  // null is only trusted after waiting up to `timeoutMs` for a user to appear.
+  async waitForUser(timeoutMs = 2500): Promise<User | null> {
+
+    await this.auth.authStateReady();
+
+    if (this.auth.currentUser) return this.auth.currentUser;
+
+    return new Promise((resolve) => {
+
+      const timer = setTimeout(() => {
+        unsubscribe();
+        resolve(this.auth.currentUser);
+      }, timeoutMs);
+
+      // Raw Firebase listener (via the Auth instance) so this works outside
+      // an injection context too.
+      const unsubscribe = this.auth.onAuthStateChanged((user) => {
+        if (user) {
+          clearTimeout(timer);
+          unsubscribe();
+          resolve(user);
+        }
+      });
 
     });
 

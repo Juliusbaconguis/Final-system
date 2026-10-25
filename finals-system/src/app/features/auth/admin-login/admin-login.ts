@@ -1,17 +1,13 @@
-import { Component } from '@angular/core';
+import { Component, NgZone, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
-import { Auth, signInWithEmailAndPassword } from '@angular/fire/auth';
+import { AuthService } from '../../../services/auth.service';
 
-import {
-  Firestore,
-  collection,
-  query,
-  where,
-  getDocs
-} from '@angular/fire/firestore';
+const REMEMBER_KEY = 'adminLoginUsername';
+
+const ADMIN_HOME = '/admin-dashboard';
 
 @Component({
   standalone: true,
@@ -19,122 +15,118 @@ import {
   templateUrl: './admin-login.html',
   styleUrls: ['./admin-login.css']
 })
-export class AdminLogin {
+export class AdminLogin implements OnInit {
 
-  email = '';
-  password = '';
-  adminId = '';
+  private authService = inject(AuthService);
+  private router      = inject(Router);
+  private zone        = inject(NgZone);
 
-  errorEmail = false;
-  errorPass = false;
-  errorId = false;
+  username     = '';
+  password     = '';
+  rememberMe   = true;
+  showPassword = false;
+  isLoading    = false;
+  logoFailed   = false;
 
-  showPopup = false;
+  errorUsername = '';
+  errorPassword = '';
+
+  showPopup    = false;
   popupMessage = '';
-  popupType = '';
+  popupType    = '';
 
-  constructor(
-    private router: Router,
-    private auth: Auth,
-    private firestore: Firestore
-  ) {}
+  private popupTimer: ReturnType<typeof setTimeout> | null = null;
 
-  async login() {
+  ngOnInit(): void {
 
-    this.errorEmail = !this.email;
-    this.errorPass = !this.password;
-    this.errorId = !this.adminId;
+    try {
+      const saved = localStorage.getItem(REMEMBER_KEY);
+      if (saved) this.username = saved;
+    } catch {
+      // Storage blocked; nothing to prefill.
+    }
 
-    if (this.errorEmail || this.errorPass || this.errorId) {
+    // Sent here by the admin route guard after a non-admin tried an admin page.
+    if (history.state?.denied) {
+      this.showCustomPopup('Administrator access only. Please sign in with an admin account.', 'error');
+    }
 
-      this.showCustomPopup(
-        'Complete all fields',
-        'error'
-      );
+  }
 
+  login(): void {
+
+    if (this.isLoading) return;
+
+    const username = this.username.trim().toLowerCase();
+
+    this.errorUsername = !username
+      ? 'Username is required.'
+      : !/^[a-z0-9._]{3,30}$/.test(username)
+        ? 'Usernames use letters, numbers, dots or underscores only.'
+        : '';
+
+    this.errorPassword = !this.password ? 'Password is required.' : '';
+
+    if (this.errorUsername || this.errorPassword) {
+      this.showCustomPopup('Please complete all fields.', 'error');
       return;
     }
 
-    try {
+    this.isLoading = true;
 
-      await signInWithEmailAndPassword(
-        this.auth,
-        this.email.trim(),
-        this.password
-      );
+    this.authService.loginAdmin(username, this.password, this.rememberMe)
 
-      const usersRef = collection(this.firestore, 'users');
+    .then(({ admin }) => this.zone.run(() => {
 
-      const q = query(
-        usersRef,
-        where('email', '==', this.email.trim())
-      );
-
-      const snapshot = await getDocs(q);
-
-      if (snapshot.empty) {
-
-        this.showCustomPopup(
-          'Admin account not found',
-          'error'
-        );
-
-        return;
+      try {
+        if (this.rememberMe) localStorage.setItem(REMEMBER_KEY, username);
+        else localStorage.removeItem(REMEMBER_KEY);
+      } catch {
+        // Storage blocked; the username just won't be prefilled next time.
       }
 
-      const data: any = snapshot.docs[0].data();
+      this.router.navigate([ADMIN_HOME], { state: { welcome: admin.fullName || 'Administrator' } });
 
-      if (
-        data.role === 'admin' &&
-        data.adminId === this.adminId.trim()
-      ) {
+    }))
 
-        /* FIXED SUCCESS POPUP */
+    .catch((error) => this.zone.run(() => {
 
-        this.popupMessage =
-          'Login successful. Redirecting to dashboard...';
+      console.error('ADMIN LOGIN ERROR:', error);
 
-        this.popupType = 'success';
-        this.showPopup = true;
+      this.isLoading = false;
 
-        setTimeout(() => {
-          this.router.navigate(['/admin-dashboard']);
-        }, 2200);
+      const code = error?.code || '';
 
+      if (error?.message === 'Admin not found') {
+        this.errorUsername = 'No administrator account found with this username.';
+        this.showCustomPopup('Administrator account not found.', 'error');
+      } else if (error?.message === 'Not an admin') {
+        this.showCustomPopup('This account is not authorized as an administrator.', 'error');
+      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        this.errorPassword = 'Incorrect password.';
+        this.showCustomPopup('Invalid username or password.', 'error');
+      } else if (code === 'auth/too-many-requests') {
+        this.showCustomPopup('Too many failed attempts. Please try again later.', 'error');
+      } else if (code === 'auth/network-request-failed') {
+        this.showCustomPopup('Network error. Check your connection and try again.', 'error');
       } else {
-
-        this.showCustomPopup(
-          'This account is not authorized as admin',
-          'error'
-        );
-
+        this.showCustomPopup('Login failed. Please try again.', 'error');
       }
 
-    } catch (error) {
+    }));
 
-      console.log(error);
-
-      this.showCustomPopup(
-        'Invalid email or password',
-        'error'
-      );
-
-    }
   }
 
-  showCustomPopup(message: string, type: string) {
-
+  showCustomPopup(message: string, type: string): void {
     this.popupMessage = message;
     this.popupType = type;
     this.showPopup = true;
-
-    setTimeout(() => {
-      this.showPopup = false;
-    }, 2500);
-
+    if (this.popupTimer) clearTimeout(this.popupTimer);
+    this.popupTimer = setTimeout(() => { this.showPopup = false; }, 3000);
   }
 
-  closePopup() {
+  closePopup(): void {
     this.showPopup = false;
   }
+
 }

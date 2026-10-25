@@ -1,140 +1,822 @@
 <div class="dashboard">
 
+  <!-- ================= SIDEBAR ================= -->
+
   <aside class="sidebar">
 
-    <div>
-      <h1>Home Dashboard</h1>
-      <p class="side-subtitle">Barangay Waste Reporting System</p>
+    <div class="brand">
+      <div class="brand-mark">✓</div>
+      <div>
+        <h1>Student Portal</h1>
+        <p>Attendance Records</p>
+      </div>
     </div>
 
-    <nav class="nav-buttons">
+    <div class="student-card">
 
-      <button (click)="goReport()">
-        <span>📝</span>
-        Report
-      </button>
+      <div class="student-top">
+        <button class="student-avatar" (click)="goProfile()" title="Open my profile" aria-label="Open my profile">
+          <img *ngIf="student.photoURL && photoIsImage" [src]="student.photoURL" alt="">
+          <span *ngIf="student.photoURL && !photoIsImage" class="avatar-emoji">{{ student.photoURL }}</span>
+          <ng-container *ngIf="!student.photoURL">{{ student.fullName.charAt(0) }}</ng-container>
+        </button>
+        <div>
+          <strong>{{ student.fullName }}</strong>
+          <span>{{ student.studentId }}</span>
+        </div>
+      </div>
 
-      <button (click)="goGuide()">
-        <span>♻️</span>
-        Basura Guide
-      </button>
+      <dl>
+        <div>
+          <dt>Program</dt>
+          <dd>{{ student.program }}</dd>
+        </div>
+        <div>
+          <dt>Year &amp; Section</dt>
+          <dd>{{ student.yearSection }}</dd>
+        </div>
+        <div>
+          <dt>Term</dt>
+          <dd>{{ student.semester }}</dd>
+        </div>
+      </dl>
 
-      <button (click)="goSchedule()">
-        <span>📅</span>
-        Schedule
-      </button>
+    </div>
 
-    </nav>
+    <div class="overall">
 
-    <button class="learn" (click)="openLearnMore()">
-      Learn More
-    </button>
+      <div class="ring big" [style.background]="ringStyle(overallRate, rateColor(overallRate))">
+        <div class="ring-inner">
+          <strong>{{ overallRate }}%</strong>
+        </div>
+      </div>
 
-  </aside>
-
-  <main class="main">
-
-    <div class="topbar">
-
-      <div class="notification" (click)="toggleNotifications()">
-        🔔
-        <span *ngIf="unreadCount > 0">
-          {{ unreadCount }}
+      <div>
+        <span class="overall-label">Overall attendance</span>
+        <small>All subjects, last {{ weeks.length }} weeks</small>
+        <span class="risk-pill" *ngIf="atRiskCount > 0">
+          ⚠ {{ atRiskCount }} subject{{ atRiskCount > 1 ? 's' : '' }} at risk
         </span>
       </div>
 
-      <div class="settings" (click)="toggleProfileMenu()">
-        ⚙️
-      </div>
-
-      
-
-      <div class="notif-box" *ngIf="showNotifications">
-
-        <h3>Notifications</h3>
-
-        <div
-          class="empty"
-          *ngIf="notifications.length === 0">
-          No notifications yet
-        </div>
-
-        <div
-          class="notif-item"
-          *ngFor="let notif of notifications">
-
-          <span *ngIf="notif.type === 'announcement'">📢</span>
-          <span *ngIf="notif.type === 'specific'">📄</span>
-
-          <div class="notif-text">
-
-            <strong>{{ notif.title }}</strong>
-
-            <p>{{ notif.message }}</p>
-
-                  
-
-            <span
-              class="notif-status"
-              *ngIf="notif.type === 'specific' && notif.status"
-              [ngClass]="notif.status.toLowerCase()">
-              {{ notif.status }}
-            </span>
-
-            <small>{{ notif.createdAt }}</small>
-
-          </div>
-
-        </div>
-
-      </div>
-
-      
-
-      <div class="profile-menu" *ngIf="showProfileMenu">
-
-        <div class="profile-head">
-
-          <div class="avatar">
-            <img *ngIf="photoURL" [src]="photoURL">
-            <span *ngIf="!photoURL">👤</span>
-          </div>
-
-          <div class="profile-info">
-            <h3>{{ fullName }}</h3>
-            <p (click)="goProfile()">View Profile</p>
-          </div>
-
-        </div>
-
-        <div class="menu-item" (click)="toggleNotifications()">
-          📢 Announcement
-        </div>
-
-        <div class="menu-item logout" (click)="logout()">
-          🚪 Logout
-        </div>
-
-      </div>
-
     </div>
 
-    
+    <p class="readonly-note">
+      🔒 Records are read-only. Use <b>Submit Report</b> on a subject if something looks wrong.
+    </p>
 
-    <section class="welcome-card">
+  </aside>
 
-      <div class="hero-text">
+  <!-- ================= MAIN ================= -->
 
-        <h2>Good Day, {{ username }}</h2>
+  <main class="main" (click)="closeMenus()">
 
-        <h3>Welcome to Barangay Waste Reporting System</h3>
+    <header class="page-head">
 
-        <p class="description">
-          Report waste issues, check collection schedules, and receive
-          barangay announcements in one simple dashboard.
-        </p>
+      <div>
+        <span class="eyebrow">{{ today | date:'EEEE, MMMM d, y' }}</span>
+        <h2>Good day, {{ firstName }} 👋</h2>
+        <p>Here's how your attendance is going in each subject.</p>
+      </div>
+
+      <div class="topbar" (click)="$event.stopPropagation()">
+
+        <!-- Notification bell -->
+        <button
+          class="icon-btn bell"
+          [class.ringing]="unseenAlertCount > 0"
+          (click)="toggleNotifications()"
+          aria-label="Attendance alerts">
+          🔔
+          <span class="badge" *ngIf="unseenAlertCount > 0">{{ unseenAlertCount }}</span>
+        </button>
+
+        <button class="icon-btn" (click)="toggleProfileMenu()" aria-label="Account menu">
+          ⚙️
+        </button>
+
+        <div class="dropdown notif-panel" *ngIf="showNotifications">
+
+          <div class="dropdown-head">
+            <h3>Notifications</h3>
+            <span>{{ alerts.length + reportNotices.length + reminders.length + attendanceNotices.length + responseNotices.length + chatNotices.length }}</span>
+          </div>
+
+          <div class="empty" *ngIf="alerts.length === 0 && reportNotices.length === 0 && reminders.length === 0 && attendanceNotices.length === 0 && responseNotices.length === 0 && chatNotices.length === 0">
+            <span>🎉</span>
+            You're within the absence limit in every subject.
+          </div>
+
+          <button class="report-notice attendance-notice" *ngFor="let n of attendanceNotices" (click)="openAttendanceNotice(n)"
+                  [class.unread]="!n.read">
+            <div class="alert-top">
+              <span class="chip" [ngClass]="n.status.toLowerCase()">{{ n.status.charAt(0) }}</span>
+              <div>
+                <strong>{{ n.subjectCode }} · {{ n.status }}</strong>
+                <span class="alert-subject">{{ n.subjectName }} · {{ n.date | date:'EEE, MMM d' }}</span>
+              </div>
+            </div>
+            <p>{{ n.message }}</p>
+            <span class="notice-link">View details →</span>
+          </button>
+
+          <div class="report-notice reminder" *ngFor="let m of reminders">
+            <div class="alert-top">
+              <span class="alert-icon">📣</span>
+              <div>
+                <strong>{{ m.title }}</strong>
+                <span class="alert-subject">{{ m.createdAt ? (m.createdAt | date:'MMM d, h:mm a') : 'Just now' }}</span>
+              </div>
+            </div>
+            <p>{{ m.message }}</p>
+          </div>
+
+          <button class="report-notice attendance-notice chat-notice" *ngFor="let n of chatNotices" [class.unread]="!n.read" (click)="openChatFromNotice(n.chatId)">
+            <div class="alert-top">
+              <span class="alert-icon">💬</span>
+              <div>
+                <strong>{{ n.title }}</strong>
+                <span class="alert-subject">{{ n.createdAt ? (n.createdAt | date:'MMM d, h:mm a') : 'Just now' }}</span>
+              </div>
+            </div>
+            <p>{{ n.message }}</p>
+            <span class="notice-link">Open Chat Support →</span>
+          </button>
+
+          <button class="report-notice attendance-notice" *ngFor="let n of responseNotices" [ngClass]="n.status.toLowerCase()"
+                  [class.unread]="!n.read" (click)="openReportById(n.reportId)">
+            <div class="alert-top">
+              <span class="alert-icon">{{ n.status === 'Approved' ? '✅' : n.status === 'Rejected' ? '❌' : '💬' }}</span>
+              <div>
+                <strong>{{ n.title }}</strong>
+                <span class="alert-subject">{{ n.createdAt ? (n.createdAt | date:'MMM d, h:mm a') : 'Just now' }}</span>
+              </div>
+            </div>
+            <p>{{ n.message }}</p>
+            <span class="notice-link">View report →</span>
+          </button>
+
+          <div class="report-notice clickable-notice" *ngFor="let r of reportNotices" [ngClass]="r.status.toLowerCase()" (click)="openReportById(r.id)">
+            <div class="alert-top">
+              <span class="alert-icon">{{ r.status === 'Approved' ? '✅' : '📝' }}</span>
+              <div>
+                <strong>Report {{ r.status.toLowerCase() }}</strong>
+                <span class="alert-subject">{{ r.subjectCode }} · class on {{ r.classDate | date:'MMM d' }}</span>
+              </div>
+            </div>
+            <p *ngIf="r.teacherResponse">“{{ r.teacherResponse }}”<span class="by" *ngIf="r.respondedByName"> — {{ r.respondedByName }}</span></p>
+            <p class="corrected" *ngIf="r.correctedStatus">Attendance updated to <b>{{ r.correctedStatus }}</b></p>
+          </div>
+
+          <button
+            class="alert-item"
+            *ngFor="let alert of alerts"
+            [ngClass]="alert.level"
+            (click)="openAlertSubject(alert)">
+
+            <div class="alert-top">
+              <span class="alert-icon">{{ alert.level === 'warning' ? '⚠️' : '🚨' }}</span>
+              <div>
+                <strong>{{ alert.title }}</strong>
+                <span class="alert-subject">{{ alert.subject.code }} · {{ alert.subject.name }}</span>
+              </div>
+            </div>
+
+            <div class="alert-count">
+              <span><b>{{ alert.absences }}</b> absences</span>
+              <span><b>{{ alert.limit - alert.absences > 0 ? alert.limit - alert.absences : 0 }}</b> remaining</span>
+              <span>Limit: <b>{{ alert.limit }}</b></span>
+            </div>
+
+            <div class="bar">
+              <div [style.width.%]="absencePercent(alert.absences, alert.limit)"></div>
+            </div>
+
+            <p>{{ alert.message }}</p>
+
+          </button>
+
+          <p class="dropdown-foot">
+            Limit = {{ absenceLimit }} absences per subject. Only classes marked Absent count.
+          </p>
+
+        </div>
+
+        <div class="dropdown profile-menu" *ngIf="showProfileMenu">
+
+          <div class="profile-head">
+            <button class="avatar" (click)="goProfile()" title="Open my profile" aria-label="Open my profile">
+              <img *ngIf="student.photoURL && photoIsImage" [src]="student.photoURL" alt="">
+              <span *ngIf="student.photoURL && !photoIsImage" class="avatar-emoji">{{ student.photoURL }}</span>
+              <ng-container *ngIf="!student.photoURL">{{ student.fullName.charAt(0) }}</ng-container>
+            </button>
+            <div class="profile-info">
+              <h3>{{ student.fullName }}</h3>
+              <p (click)="goProfile()">View Profile</p>
+            </div>
+          </div>
+
+          <div class="menu-item logout" (click)="logout()">
+            🚪 Logout
+          </div>
+
+        </div>
 
       </div>
+
+    </header>
+
+    <!-- View switch: the existing subject view, or attendance analytics -->
+    <div class="view-tabs" role="tablist" (click)="$event.stopPropagation()">
+      <button role="tab" [attr.aria-selected]="view === 'subjects'" [class.active]="view === 'subjects'" (click)="setView('subjects')">
+        📚 My Subjects
+      </button>
+      <button role="tab" [attr.aria-selected]="view === 'analytics'" [class.active]="view === 'analytics'" (click)="setView('analytics')">
+        📊 My Attendance Analytics
+      </button>
+      <button role="tab" [attr.aria-selected]="view === 'reports'" [class.active]="view === 'reports'" (click)="setView('reports')">
+        📝 My Reports
+        <span class="tab-count" *ngIf="rpCount('Pending')">{{ rpCount('Pending') }}</span>
+      </button>
+      <button role="tab" [attr.aria-selected]="view === 'chat'" [class.active]="view === 'chat'" (click)="setView('chat'); activeChatId && openChat(activeChatId)">
+        💬 Chat Support
+        <span class="tab-count chat" *ngIf="chatUnread">{{ chatUnread }}</span>
+      </button>
+    </div>
+
+    <!-- ================= CHAT SUPPORT ================= -->
+
+    <section class="chat-page" *ngIf="view === 'chat'" (click)="$event.stopPropagation()">
+
+      <aside class="chat-list">
+        <div class="chat-list-head">
+          <h3>Chat Support</h3>
+          <button class="btn primary small-btn" (click)="newChat()" [disabled]="chatSending">+ New conversation</button>
+        </div>
+
+        <div class="chat-list-empty" *ngIf="chatsLoaded && !chats.length">
+          <span>💬</span>
+          Ask the automated Attendance Assistant about the attendance policy or your records — or get connected to your teacher.
+        </div>
+        <div class="chat-list-empty" *ngIf="!chatsLoaded">Loading…</div>
+
+        <button class="chat-item" *ngFor="let c of chats" [class.active]="c.id === activeChatId" (click)="openChat(c.id)">
+          <div class="chat-item-top">
+            <strong>{{ c.subjectCode || 'New conversation' }}</strong>
+            <small>{{ c.lastMessageAt ? (c.lastMessageAt | date:'MMM d, h:mm a') : 'now' }}</small>
+          </div>
+          <p>{{ c.lastSender === 'student' ? 'You: ' : c.lastSender === 'teacher' ? c.teacherName + ': ' : '🤖 ' }}{{ c.lastMessage }}</p>
+          <div class="chat-item-tags">
+            <span class="chat-tag" [class.escalated]="chatHandlerOf(c) === 'teacher'" [class.admin]="chatHandlerOf(c) === 'admin'">{{ chatHandlerOf(c) === 'teacher' ? 'With teacher' : chatHandlerOf(c) === 'admin' ? 'Administrator' : 'Assistant' }}</span>
+            <span class="chat-unread" *ngIf="c.unreadStudent">{{ c.unreadStudent }} new</span>
+          </div>
+        </button>
+      </aside>
+
+      <div class="chat-main">
+        <app-chat-window *ngIf="activeChat as c"
+          [chat]="c" [messages]="chatMessages" role="student" [sending]="chatSending" [botEnabled]="chatBotEnabled"
+          emptyNote="Write your question below — an administrator will reply here."
+          [title]="c.subjectCode ? c.subjectCode + ' · ' + c.subjectName : (chatHandlerOf(c) === 'admin' ? 'Administrator' : 'Attendance Assistant')"
+          [subtitle]="chatHandlerOf(c) === 'teacher' ? 'Your teacher replies here — you\'ll get a notification.' : chatHandlerOf(c) === 'admin' ? 'A school administrator replies here — you\'ll get a notification.' : 'Automated assistant — not a person. Answers use your recorded attendance and the school policy.'"
+          [placeholder]="chatHandlerOf(c) === 'teacher' ? 'Message ' + (c.teacherName || 'your teacher') + '…' : chatHandlerOf(c) === 'admin' ? 'Message the administrator…' : 'Ask about attendance…'"
+          (send)="sendChat($event)">
+        </app-chat-window>
+        <div class="chat-placeholder" *ngIf="!activeChat">
+          <span>💬</span>
+          <h3>Chat Support</h3>
+          <p>Pick a conversation or start a new chat. This is for questions and help — to dispute a record, use <b>Submit Report</b> on the subject card.</p>
+          <button class="btn primary" (click)="newChat()" [disabled]="chatSending">Start a conversation</button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ================= MY REPORTS ================= -->
+
+    <section class="rp" *ngIf="view === 'reports'" (click)="$event.stopPropagation()">
+
+      <div class="rp-filters">
+        <div class="rp-search">
+          <span>🔍</span>
+          <input type="search" [(ngModel)]="rpSearch" placeholder="Search title, type, subject or report ID">
+        </div>
+        <div class="rp-row">
+          <label><span>Start date</span><input type="date" [(ngModel)]="rpFrom"></label>
+          <label><span>End date</span><input type="date" [(ngModel)]="rpTo"></label>
+          <label><span>Month</span>
+            <select [(ngModel)]="rpMonth">
+              <option value="All">All months</option>
+              <option *ngFor="let m of rpMonthNames; let i = index" [value]="'' + i">{{ m }}</option>
+            </select>
+          </label>
+          <label><span>Year</span>
+            <select [(ngModel)]="rpYear">
+              <option value="All">All years</option>
+              <option *ngFor="let y of rpYears" [value]="y">{{ y }}</option>
+            </select>
+          </label>
+          <label><span>Status</span>
+            <select [(ngModel)]="rpStatus">
+              <option value="All">All statuses</option>
+              <option *ngFor="let s of rpStatuses" [value]="s">{{ s }} ({{ rpCount(s) }})</option>
+            </select>
+          </label>
+          <button class="btn ghost rp-clear" (click)="clearReportFilters()" [disabled]="!rpFiltersActive">Clear Filters</button>
+        </div>
+        <small class="rp-error" *ngIf="rpRangeError">{{ rpRangeError }}</small>
+      </div>
+
+      <div class="cards-state" *ngIf="!reportsLoaded">
+        <div class="cards-loader"></div>
+        <p>Loading your reports…</p>
+      </div>
+
+      <ng-container *ngIf="reportsLoaded">
+
+        <div class="cards-state" *ngIf="!submittedReports.length">
+          <span style="font-size: 30px">📭</span>
+          <h3>No reports yet</h3>
+          <p>If an attendance record looks wrong, use <b>Submit Report</b> on the subject card. Your reports will appear here so you can track them.</p>
+        </div>
+
+        <div class="cards-state" *ngIf="submittedReports.length && !rpFiltered.length">
+          <span style="font-size: 30px">🔎</span>
+          <h3>No reports match</h3>
+          <p>Try a different search or <a href="" (click)="$event.preventDefault(); clearReportFilters()">clear the filters</a>.</p>
+        </div>
+
+        <p class="rp-count" *ngIf="rpFiltered.length">Showing {{ rpFiltered.length }} of {{ submittedReports.length }} report{{ submittedReports.length === 1 ? '' : 's' }}</p>
+
+        <article class="rp-card" *ngFor="let r of rpFiltered" [ngClass]="r.status.toLowerCase()">
+          <div class="rp-card-head">
+            <div>
+              <h3>{{ reportTitle(r) }}</h3>
+              <p class="rp-meta">{{ r.problemType }} · {{ r.subjectName || r.subjectCode }}</p>
+            </div>
+            <span class="rp-badge" [ngClass]="r.status.toLowerCase()">{{ r.status }}</span>
+          </div>
+          <div class="rp-info">
+            <span>📅 Submitted {{ r.createdAt ? (r.createdAt | date:'MMM d, y · h:mm a') : 'just now' }}</span>
+            <span *ngIf="r.followUpCount">🔔 Followed up {{ r.followUpCount }}×</span>
+            <span class="rp-id">ID: {{ r.id }}</span>
+          </div>
+          <p class="rp-response" *ngIf="r.teacherResponse">
+            <b>{{ r.respondedByName || 'Teacher' }}:</b> “{{ r.teacherResponse }}”
+          </p>
+          <p class="rp-response muted" *ngIf="!r.teacherResponse">No teacher response yet.</p>
+          <div class="rp-actions">
+            <small class="rp-note" *ngIf="!followUpState(r).allowed && showFollowUp(r)">{{ followUpState(r).note }}</small>
+            <button class="btn ghost" (click)="openReportDetail(r)">View Details</button>
+            <button class="btn primary" *ngIf="showFollowUp(r)" (click)="askFollowUp(r)"
+                    [disabled]="!followUpState(r).allowed || (rpFollowUpSending && rpFollowUpTarget?.id === r.id)">🔔 Follow Up</button>
+          </div>
+        </article>
+
+      </ng-container>
+
+    </section>
+
+    <ng-container *ngIf="view === 'subjects'">
+
+    <!-- Term totals -->
+
+    <section class="summary">
+
+      <div class="stat">
+        <span class="stat-icon total">📚</span>
+        <div>
+          <span>Classes held</span>
+          <strong>{{ termStats.total }}</strong>
+        </div>
+      </div>
+
+      <div class="stat">
+        <span class="stat-icon present">✓</span>
+        <div>
+          <span>Present</span>
+          <strong>{{ termStats.present }}</strong>
+        </div>
+      </div>
+
+      <div class="stat">
+        <span class="stat-icon late">⏱</span>
+        <div>
+          <span>Late</span>
+          <strong>{{ termStats.late }}</strong>
+        </div>
+      </div>
+
+      <div class="stat">
+        <span class="stat-icon absent">✕</span>
+        <div>
+          <span>Absent</span>
+          <strong>{{ termStats.absent }}</strong>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Toolbar -->
+
+    <section class="toolbar">
+
+      <div class="week-nav">
+
+        <button (click)="prevWeek()" [disabled]="weekIndex === 0" aria-label="Previous week">‹</button>
+
+        <div class="week-label">
+          <small>Week view</small>
+          <span>{{ weekLabel }}</span>
+        </div>
+
+        <button (click)="nextWeek()" [disabled]="isCurrentWeek" aria-label="Next week">›</button>
+
+        <button class="this-week" *ngIf="!isCurrentWeek" (click)="goCurrentWeek()">This week</button>
+
+      </div>
+
+      <div class="subject-filter">
+
+        <button
+          [class.active]="selectedSubjectCode === 'All'"
+          (click)="selectSubject('All')">
+          All subjects
+        </button>
+
+        <button
+          *ngFor="let s of subjects"
+          [class.active]="selectedSubjectCode === s.code"
+          (click)="selectSubject(s.code)">
+          {{ s.code }}
+        </button>
+
+      </div>
+
+    </section>
+
+    <!-- Subject cards -->
+
+    <section class="cards">
+
+      <div class="cards-state" *ngIf="loading">
+        <div class="cards-loader"></div>
+        <p>Loading your subjects…</p>
+      </div>
+
+      <div class="cards-state" *ngIf="!loading && subjects.length === 0">
+        <span style="font-size: 30px">📚</span>
+        <h3>No subjects yet</h3>
+        <p>You're not enrolled in any subject yet. Your subjects and attendance will appear here once your teachers set them up.</p>
+      </div>
+
+      <article
+        class="subject-card"
+        *ngFor="let card of cards; let i = index"
+        [style.--accent]="card.subject.accent"
+        [style.animation-delay.ms]="i * 50">
+
+        <header class="card-head">
+
+          <div class="card-title">
+            <span class="code">{{ card.subject.code }}</span>
+            <h3>{{ card.subject.name }}</h3>
+            <p>{{ card.subject.teacher }}</p>
+            <p class="meta">🕒 {{ card.subject.time }} · 📍 {{ card.subject.room }}</p>
+          </div>
+
+          <div class="ring" [style.background]="ringStyle(card.stats.rate, rateColor(card.stats.rate))">
+            <div class="ring-inner">
+              <strong>{{ card.stats.rate }}%</strong>
+            </div>
+          </div>
+
+        </header>
+
+        <!-- Week strip -->
+        <div class="week-strip">
+          <div
+            class="day"
+            *ngFor="let cell of card.week; let d = index"
+            [class.today]="days[d].key === todayKey">
+            <span class="dow">{{ days[d].date | date:'EEE' }}</span>
+            <span
+              class="chip"
+              [ngClass]="cell.toLowerCase()"
+              [title]="cellTitle(card.subject.code, days[d].key, days[d].date, cell)">
+              {{ symbolFor(cell) }}
+            </span>
+            <span class="dom">{{ days[d].date | date:'d' }}</span>
+          </div>
+        </div>
+
+        <!-- Term counts -->
+        <div class="counts">
+          <div><b>{{ card.stats.total }}</b><span>Classes</span></div>
+          <div class="c-present"><b>{{ card.stats.present }}</b><span>Present</span></div>
+          <div class="c-late"><b>{{ card.stats.late }}</b><span>Late</span></div>
+          <div class="c-absent"><b>{{ card.stats.absent }}</b><span>Absent</span></div>
+          <div class="c-excused"><b>{{ card.stats.excused }}</b><span>Excused</span></div>
+        </div>
+
+        <!-- Absence limit -->
+        <div class="limit" [ngClass]="card.level">
+
+          <div class="limit-row">
+            <span>Absences</span>
+            <span><b>{{ card.stats.absent }}</b> / {{ absenceLimit }} allowed</span>
+          </div>
+
+          <div class="bar">
+            <div [style.width.%]="absencePercent(card.stats.absent, absenceLimit)"></div>
+          </div>
+
+          <p class="limit-msg" *ngIf="card.level === 'ok'">
+            {{ card.absencesLeft }} absences left this term.
+          </p>
+          <p class="limit-msg" *ngIf="card.level === 'warning'">
+            ⚠ Approaching the limit — {{ card.absencesLeft }} absences left.
+          </p>
+          <p class="limit-msg" *ngIf="card.level === 'critical'">
+            🚨 At risk of being dropped — {{ card.absencesLeft }} absence{{ card.absencesLeft === 1 ? '' : 's' }} left.
+          </p>
+          <p class="limit-msg" *ngIf="card.level === 'exceeded'">
+            🚨 Limit exceeded — you may be dropped. See your instructor.
+          </p>
+
+        </div>
+
+        <footer class="card-actions">
+
+          <button class="btn ghost" (click)="openSummary(card.subject)">
+            📊 Monthly Summary
+          </button>
+
+          <button class="btn primary" (click)="openReport(card.subject)">
+            📝 Submit Report
+          </button>
+
+        </footer>
+
+        <p class="report-note" *ngIf="card.reportCount > 0">
+          {{ card.reportCount }} report{{ card.reportCount > 1 ? 's' : '' }} submitted · pending review
+        </p>
+
+      </article>
+
+    </section>
+
+    <div class="legend">
+      <span *ngFor="let item of legend">
+        <span class="chip" [ngClass]="item.status.toLowerCase()">{{ item.symbol }}</span>
+        {{ item.status }}
+      </span>
+      <span><span class="chip noclass">—</span> No class</span>
+      <span><span class="chip unrecorded">·</span> Not recorded yet</span>
+      <span><span class="chip upcoming">·</span> Upcoming</span>
+    </div>
+
+    </ng-container>
+
+    <!-- ================= MY ATTENDANCE ANALYTICS ================= -->
+
+    <section class="an" *ngIf="view === 'analytics'" (click)="$event.stopPropagation()">
+
+      <div class="an-state" *ngIf="loading">
+        <div class="cards-loader"></div>
+        <p>Loading your attendance…</p>
+      </div>
+
+      <ng-container *ngIf="!loading">
+
+        <!-- Overall vs one subject -->
+        <div class="an-scope" *ngIf="anSelectedSubject as s" [style.--accent]="s.accent">
+          <button class="an-back" (click)="selectAnSubject('All')">← Back to Overall Analytics</button>
+          <span>Showing <span class="code">{{ s.code }}</span> <b>{{ s.name }}</b><ng-container *ngIf="s.teacherUid"> · {{ s.teacher }}</ng-container></span>
+        </div>
+
+        <!-- Overview -->
+        <div class="an-hero">
+
+          <div class="an-ring" [style.background]="ringStyle(anStats.rate, rateColor(anStats.rate))">
+            <div class="an-ring-inner">
+              <strong>{{ anStats.total ? anStats.rate + '%' : '—' }}</strong>
+              <span>attendance</span>
+            </div>
+          </div>
+
+          <div class="an-hero-text">
+            <span class="an-eyebrow">{{ anSelectedSubject ? anSelectedSubject.code + ' analytics' : 'Overall · all subjects' }}</span>
+            <h3>{{ anStats.total ? (anStats.rate >= 90 ? 'Great attendance!' : anStats.rate >= 80 ? 'Doing okay — keep it up' : 'Your attendance needs attention') : 'No attendance recorded yet' }}</h3>
+            <p *ngIf="anStats.total">
+              You attended <b>{{ anStats.present + anStats.late }}</b> of <b>{{ anStats.total - anStats.excused }}</b> recorded classes {{ anPeriodLabel }}<ng-container *ngIf="anStats.excused"> ({{ anStats.excused }} excused not counted)</ng-container>.
+            </p>
+            <p *ngIf="!anStats.total">Your analytics will appear once your teachers record attendance.</p>
+            <small>Only classes your teachers have recorded are counted — upcoming classes are not.</small>
+          </div>
+
+          <div class="an-hero-actions">
+            <label for="anSubject">Subject</label>
+            <select id="anSubject" [ngModel]="anSubject" (ngModelChange)="selectAnSubject($event)">
+              <option value="All">Overall (all subjects)</option>
+              <option *ngFor="let s of subjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+            </select>
+            <div class="an-period">
+              <div>
+                <label for="anYear">Year</label>
+                <select id="anYear" [(ngModel)]="anYear" (ngModelChange)="onAnYearChange()">
+                  <option value="All">Whole term</option>
+                  <option *ngFor="let y of anYears" [value]="y">{{ y }}</option>
+                </select>
+              </div>
+              <div>
+                <label for="anMonth">Month</label>
+                <select id="anMonth" [(ngModel)]="anMonth" (ngModelChange)="onAnMonthChange()">
+                  <option value="All">{{ anYear === 'All' ? 'Whole term' : 'All of ' + anYear }}</option>
+                  <option *ngFor="let m of anMonths" [value]="m.key">{{ m.label }}</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn primary" (click)="openHistory()" [disabled]="!subjects.length">View Attendance History</button>
+          </div>
+
+        </div>
+
+        <!-- Summary cards -->
+        <div class="an-cards">
+          <div class="an-card total"><span>Classes recorded</span><strong>{{ anStats.total }}</strong></div>
+          <div class="an-card present"><span>Present</span><strong>{{ anStats.present }}</strong></div>
+          <div class="an-card absent"><span>Absent</span><strong>{{ anStats.absent }}</strong></div>
+          <div class="an-card late"><span>Late</span><strong>{{ anStats.late }}</strong></div>
+          <div class="an-card excused"><span>Excused</span><strong>{{ anStats.excused }}</strong></div>
+        </div>
+
+        <div class="an-grid">
+
+          <!-- Trend -->
+          <div class="an-panel">
+            <div class="an-panel-head">
+              <h3>Attendance trend</h3>
+              <span class="an-muted">{{ anTrendByMonth ? 'By month' : 'By class date' }}</span>
+            </div>
+
+            <div class="an-legend">
+              <span><i class="an-sw present"></i>Present</span>
+              <span><i class="an-sw late"></i>Late</span>
+              <span><i class="an-sw absent"></i>Absent</span>
+              <span><i class="an-sw excused"></i>Excused</span>
+            </div>
+
+            <div class="an-empty" *ngIf="!anTrend.length">No recorded classes for this period yet.</div>
+
+            <div class="an-chart" *ngIf="anTrend.length">
+              <div class="an-bars" [style.height.px]="anChartHeight + 58">
+                <div class="an-bar" *ngFor="let b of anTrend"
+                     [title]="b.label + ': ' + b.present + ' present, ' + b.late + ' late, ' + b.absent + ' absent, ' + b.excused + ' excused'">
+                  <span class="an-bar-rate" [class.low]="b.rate < 80">{{ b.rate }}%</span>
+                  <div class="an-stack" [style.height.px]="anChartHeight">
+                    <div class="an-seg excused" [style.height.px]="anBarHeight(b.excused)"></div>
+                    <div class="an-seg absent" [style.height.px]="anBarHeight(b.absent)"></div>
+                    <div class="an-seg late" [style.height.px]="anBarHeight(b.late)"></div>
+                    <div class="an-seg present" [style.height.px]="anBarHeight(b.present)"></div>
+                  </div>
+                  <span class="an-bar-label">{{ b.label }}</span>
+                  <span class="an-bar-sub">{{ b.sublabel }}</span>
+                </div>
+              </div>
+            </div>
+            <p class="an-note" *ngIf="anTrend.length">Bar height = classes recorded. Percent = attendance (present + late, excused not counted).</p>
+          </div>
+
+          <!-- Warnings -->
+          <div class="an-panel">
+            <div class="an-panel-head">
+              <h3>Things to watch</h3>
+            </div>
+
+            <div class="an-ok" *ngIf="!anWarnings.length">
+              <span>🎉</span>
+              <div>
+                <strong>You're on track</strong>
+                <p>No repeated absences or late arrivals {{ anPeriodLabel }}. Keep it up!</p>
+              </div>
+            </div>
+
+            <div class="an-warning" *ngFor="let w of anWarnings" [ngClass]="w.level">
+              <span class="an-warn-icon">{{ w.level === 'critical' ? '🚨' : '⚠️' }}</span>
+              <div>
+                <strong>{{ w.title }}</strong>
+                <p>{{ w.message }}</p>
+                <button class="an-link" (click)="openHistory(w.subject)">See {{ w.subject.code }} history →</button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Subject Attendance Analytics -->
+        <div class="an-panel">
+          <div class="an-panel-head">
+            <div>
+              <h3>Subject Attendance Analytics</h3>
+              <span class="an-muted">Each subject on its own · {{ anPeriodLabel }}</span>
+            </div>
+            <span class="an-muted">{{ anSubjects.length }} {{ anSubjects.length === 1 ? 'subject' : 'subjects' }}</span>
+          </div>
+
+          <div class="an-empty" *ngIf="!anSubjects.length">You're not enrolled in any published subject yet.</div>
+
+          <div class="sa-grid">
+            <article class="sa-card" *ngFor="let row of anSubjects" [style.--accent]="row.subject.accent">
+
+              <div class="sa-head">
+                <div class="sa-title">
+                  <span class="code">{{ row.subject.code }}</span>
+                  <strong>{{ row.subject.name }}</strong>
+                  <small>{{ row.subject.teacherUid ? row.subject.teacher : 'No teacher assigned yet' }}</small>
+                </div>
+                <div class="sa-ring" [style.background]="ringStyle(row.stats.total ? row.stats.rate : 0, rateColor(row.stats.rate))">
+                  <span>{{ row.stats.total ? row.stats.rate + '%' : '—' }}</span>
+                </div>
+              </div>
+
+              <ng-container *ngIf="row.stats.total; else saEmpty">
+
+                <div class="sa-break" [title]="row.stats.present + ' present, ' + row.stats.late + ' late, ' + row.stats.absent + ' absent, ' + row.stats.excused + ' excused'">
+                  <i class="an-seg present" [style.width.%]="anShare(row.stats.present, row.stats.total)"></i>
+                  <i class="an-seg late" [style.width.%]="anShare(row.stats.late, row.stats.total)"></i>
+                  <i class="an-seg absent" [style.width.%]="anShare(row.stats.absent, row.stats.total)"></i>
+                  <i class="an-seg excused" [style.width.%]="anShare(row.stats.excused, row.stats.total)"></i>
+                </div>
+
+                <div class="sa-counts">
+                  <div><span>Classes</span><b>{{ row.stats.total }}</b></div>
+                  <div class="present"><span>Present</span><b>{{ row.stats.present }}</b></div>
+                  <div class="absent"><span>Absent</span><b>{{ row.stats.absent }}</b></div>
+                  <div class="late"><span>Late</span><b>{{ row.stats.late }}</b></div>
+                  <div class="excused"><span>Excused</span><b>{{ row.stats.excused }}</b></div>
+                </div>
+
+                <div class="sa-trend">
+                  <span class="sa-label">{{ anTrendByMonth ? 'Monthly trend' : 'By class date' }}</span>
+                  <div class="sa-bars" [style.height.px]="anMiniHeight + 34">
+                    <div class="sa-bar" *ngFor="let b of row.trend"
+                         [title]="b.label + ' ' + b.sublabel + ': ' + b.rate + '% · ' + b.present + ' present, ' + b.late + ' late, ' + b.absent + ' absent, ' + b.excused + ' excused'">
+                      <span class="an-bar-rate" [class.low]="b.rate < 80">{{ b.rate }}%</span>
+                      <div class="an-stack" [style.height.px]="anMiniHeight">
+                        <div class="an-seg excused" [style.height.px]="anMiniBar(b.excused, row.trendMax)"></div>
+                        <div class="an-seg absent" [style.height.px]="anMiniBar(b.absent, row.trendMax)"></div>
+                        <div class="an-seg late" [style.height.px]="anMiniBar(b.late, row.trendMax)"></div>
+                        <div class="an-seg present" [style.height.px]="anMiniBar(b.present, row.trendMax)"></div>
+                      </div>
+                      <span class="an-bar-label">{{ b.label }}</span>
+                    </div>
+                  </div>
+                </div>
+
+              </ng-container>
+
+              <ng-template #saEmpty>
+                <div class="sa-empty">
+                  <span>🗓️</span>
+                  No attendance recorded {{ anPeriodLabel }} yet. Only classes your teacher has recorded are counted.
+                </div>
+              </ng-template>
+
+              <div class="sa-alert" *ngIf="row.alert as a" [ngClass]="a.level">
+                {{ a.level === 'warning' ? '⚠️' : '🚨' }}
+                <span><b>{{ a.absences }} of {{ a.limit }}</b> allowed absences this term — {{ a.title | lowercase }}.</span>
+              </div>
+
+              <div class="sa-actions">
+                <button class="btn ghost small-btn" *ngIf="anSubject !== row.subject.id" (click)="selectAnSubject(row.subject.id)">View analytics</button>
+                <button class="btn primary small-btn" (click)="openHistory(row.subject)">View Attendance History</button>
+              </div>
+
+            </article>
+          </div>
+        </div>
+
+        <!-- Teacher reminders -->
+        <div class="an-panel">
+          <div class="an-panel-head">
+            <h3>Reminders from your teachers</h3>
+            <span class="an-muted">{{ reminders.length }}</span>
+          </div>
+
+          <div class="an-empty" *ngIf="!reminders.length">No reminders. 👍</div>
+
+          <div class="an-reminder" *ngFor="let m of reminders" [class.unread]="!m.read">
+            <span class="an-rem-icon">📣</span>
+            <div>
+              <strong>{{ m.title }} <span class="an-new" *ngIf="!m.read">New</span></strong>
+              <p>{{ m.message }}</p>
+              <small>{{ m.createdAt ? (m.createdAt | date:'MMM d, y · h:mm a') : 'Just now' }}</small>
+            </div>
+          </div>
+        </div>
+
+      </ng-container>
 
     </section>
 
@@ -144,43 +826,312 @@
 
 
 
-<div class="learn-overlay" *ngIf="showLearnMore">
+<!-- ================= MONTHLY SUMMARY MODAL ================= -->
 
-  <div class="learn-box">
+<div class="overlay" *ngIf="summarySubject" (click)="closeSummary()">
 
-    <button class="close-btn" (click)="closeLearnMore()">×</button>
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    [style.--accent]="summarySubject.accent"
+    (click)="$event.stopPropagation()">
 
-    <div class="learn-icon">♻️</div>
+    <button class="close-btn" (click)="closeSummary()" aria-label="Close">×</button>
 
-    <h2>About Our System</h2>
+    <div class="modal-head">
+      <span class="code">{{ summarySubject.code }}</span>
+      <h2>Monthly Summary</h2>
+      <p>{{ summarySubject.name }} · {{ summarySubject.teacher }}</p>
+    </div>
 
-    <p>
-      The Barangay Waste Reporting System helps residents report garbage concerns,
-      check waste collection schedules, and stay updated with official barangay announcements.
-    </p>
+    <div class="month-tabs">
+      <button
+        *ngFor="let m of summaryMonths"
+        [class.active]="m.key === summaryMonthKey"
+        (click)="selectSummaryMonth(m.key)">
+        {{ m.label }}
+      </button>
+    </div>
 
-    <div class="learn-list">
+    <div class="summary-hero">
 
-      <div>
-        <span>📝</span>
-        <strong>Quick Report</strong>
-        <p>Residents can submit waste-related concerns faster and easier.</p>
+      <div class="ring big" [style.background]="ringStyle(summaryStats.rate, rateColor(summaryStats.rate))">
+        <div class="ring-inner">
+          <strong>{{ summaryStats.rate }}%</strong>
+        </div>
       </div>
 
       <div>
-        <span>🔔</span>
-        <strong>Live Notices</strong>
-        <p>Announcements from admin will appear in the notification bell.</p>
-      </div>
-
-      <div>
-        <span>📅</span>
-        <strong>Schedules</strong>
-        <p>Residents can check garbage collection days and reminders.</p>
+        <span class="hero-label">Attendance in {{ summaryMonthLabel }}</span>
+        <p class="hero-note">
+          (Present + Late) ÷ (Total classes − Excused)
+        </p>
       </div>
 
     </div>
 
+    <div class="summary-grid">
+      <div><span>Total classes</span><b>{{ summaryStats.total }}</b></div>
+      <div class="c-present"><span>Present</span><b>{{ summaryStats.present }}</b></div>
+      <div class="c-absent"><span>Absences</span><b>{{ summaryStats.absent }}</b></div>
+      <div class="c-late"><span>Tardiness</span><b>{{ summaryStats.late }}</b></div>
+      <div class="c-excused"><span>Excused</span><b>{{ summaryStats.excused }}</b></div>
+      <div><span>Attendance</span><b>{{ summaryStats.rate }}%</b></div>
+    </div>
+
+    <h4 class="list-title">Class-by-class</h4>
+
+    <ul class="record-list">
+      <li *ngFor="let r of summaryRecords" [class.has-reason]="r.reason || r.arrivalTime">
+        <div class="rec-main">
+          <span>{{ r.date | date:'EEE, MMM d' }}</span>
+          <span class="rec-right">
+            <span class="status-pill" [ngClass]="r.status.toLowerCase()">{{ r.status }}</span>
+            <ng-container *ngIf="openReportFor(summarySubject, r.key) as open; else reportBtn">
+              <button type="button" class="rec-report open" (click)="reportRecord(summarySubject, r)">📝 Report {{ open.status | lowercase }}</button>
+            </ng-container>
+            <ng-template #reportBtn>
+              <button type="button" class="rec-report" (click)="reportRecord(summarySubject, r)" [attr.aria-label]="'Report an attendance error for ' + (r.date | date:'MMM d')">Report an Attendance Error</button>
+            </ng-template>
+          </span>
+        </div>
+        <div class="rec-reason" *ngIf="r.reason || r.arrivalTime || r.handbookRule">
+          <span *ngIf="r.reason">Reason: <b>{{ r.reason }}</b></span>
+          <span *ngIf="r.arrivalTime">{{ r.reason ? ' · ' : '' }}Arrived <b>{{ formatTime(r.arrivalTime) }}</b></span>
+          <span class="rec-rule" *ngIf="r.handbookRule">Handbook: {{ r.handbookRule }}</span>
+        </div>
+      </li>
+      <li class="empty-row" *ngIf="summaryRecords.length === 0">
+        No classes recorded this month.
+      </li>
+    </ul>
+
   </div>
 
+</div>
+
+
+
+<!-- ================= ATTENDANCE DETAILS (from a notification) ================= -->
+
+<div class="overlay" *ngIf="detailNotice as n" (click)="closeAttendanceNotice()">
+
+  <div class="modal" role="dialog" aria-modal="true" [style.--accent]="detailSubject?.accent" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeAttendanceNotice()" aria-label="Close">×</button>
+
+    <div class="modal-head">
+      <span class="code">{{ n.subjectCode }}</span>
+      <h2>Attendance Details</h2>
+      <p>{{ n.subjectName }}<ng-container *ngIf="detailSubject"> · {{ detailSubject.teacher }}</ng-container></p>
+    </div>
+
+    <div class="att-detail">
+      <div><span>Date</span><b>{{ n.date | date:'EEEE, MMMM d, y' }}</b></div>
+      <div><span>Recorded status</span>
+        <b><span class="status-pill" [ngClass]="(detailRecord?.status ?? n.status).toLowerCase()">{{ detailRecord?.status ?? n.status }}</span></b>
+      </div>
+      <div *ngIf="detailRecord?.arrivalTime"><span>Arrival time</span><b>{{ formatTime(detailRecord!.arrivalTime!) }}</b></div>
+      <div *ngIf="detailRecord?.reason"><span>Reason</span><b>{{ detailRecord!.reason }}</b></div>
+      <div *ngIf="detailSubject?.time"><span>Class schedule</span><b>{{ detailSubject!.time }}<ng-container *ngIf="detailSubject!.room"> · {{ detailSubject!.room }}</ng-container></b></div>
+    </div>
+
+    <p class="att-note" *ngIf="detailRecord && detailRecord.status !== n.status">
+      ℹ️ This record was updated after the notification — originally {{ n.status }}, now {{ detailRecord.status }}.
+    </p>
+    <p class="att-note" *ngIf="!detailSubject">
+      ℹ️ This subject is no longer on your dashboard.
+    </p>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeAttendanceNotice()">Close</button>
+      <button class="btn primary" (click)="reportProblemFromNotice()" [disabled]="!detailSubject">📝 Report a Problem</button>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ================= MY REPORTS: DETAILS ================= -->
+
+<div class="overlay" *ngIf="rpDetail as r" (click)="closeReportDetail()">
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeReportDetail()" aria-label="Close">×</button>
+
+    <div class="modal-head">
+      <span class="rp-badge" [ngClass]="r.status.toLowerCase()">{{ r.status }}</span>
+      <h2>{{ reportTitle(r) }}</h2>
+      <p>Report ID: {{ r.id }}</p>
+    </div>
+
+    <div class="att-detail">
+      <div><span>Type</span><b>{{ r.problemType }}</b></div>
+      <div><span>Subject</span><b>{{ r.subjectCode }} · {{ r.subjectName }}</b></div>
+      <div><span>Teacher</span><b>{{ r.teacher || '—' }}</b></div>
+      <div><span>Class date</span><b>{{ r.classDate | date:'EEE, MMM d, y' }}</b></div>
+      <div><span>Recorded as</span><b>{{ r.recordedStatus || '—' }}</b></div>
+      <div><span>Submitted</span><b>{{ r.createdAt ? (r.createdAt | date:'MMM d, y · h:mm a') : '—' }}</b></div>
+      <div><span>Follow-ups</span><b>{{ r.followUpCount }}<ng-container *ngIf="r.lastFollowUpAt"> · last {{ r.lastFollowUpAt | date:'MMM d, y' }}</ng-container></b></div>
+    </div>
+
+    <h4 class="list-title">Description</h4>
+    <p class="rp-desc">{{ r.reason }}</p>
+
+    <ng-container *ngIf="r.attachmentData">
+      <h4 class="list-title">Attachment</h4>
+      <img class="rp-attach" *ngIf="r.attachmentType.startsWith('image/')" [src]="r.attachmentData" [alt]="r.attachmentName">
+      <a class="rp-file" *ngIf="!r.attachmentType.startsWith('image/')" [href]="r.attachmentData" [download]="r.attachmentName">📄 {{ r.attachmentName }}</a>
+    </ng-container>
+
+    <h4 class="list-title">History</h4>
+    <ol class="rp-timeline">
+      <li *ngFor="let h of reportTimeline(r)" [ngClass]="h.kind">
+        <b>{{ h.label }}</b>
+        <small>{{ h.at ? (h.at | date:'MMM d, y · h:mm a') : 'just now' }}</small>
+        <p *ngIf="h.detail">{{ h.detail }}</p>
+      </li>
+    </ol>
+
+    <p class="att-note" *ngIf="r.correctedStatus">✓ Correction completed — your attendance was updated from <b>{{ r.recordedStatus || 'not recorded' }}</b> to <b>{{ r.correctedStatus }}</b>.</p>
+    <p class="att-note neutral" *ngIf="r.status === 'Under Review'">🔎 Your report is under review. You'll be notified when a decision is made.</p>
+    <p class="att-note neutral" *ngIf="r.status === 'Approved' && !r.correctedStatus">Approved — no change to the attendance record was needed.</p>
+    <p class="att-note bad" *ngIf="r.status === 'Rejected'">Rejected — your attendance record stays as it was.</p>
+    <p class="rp-note block" *ngIf="!followUpState(r).allowed && r.status === 'Pending'">{{ followUpState(r).note }}</p>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeReportDetail()">Close</button>
+      <button class="btn primary" *ngIf="showFollowUp(r)" (click)="askFollowUp(r)" [disabled]="!followUpState(r).allowed">🔔 Follow Up</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= MY REPORTS: FOLLOW-UP CONFIRM ================= -->
+
+<div class="overlay top" *ngIf="rpFollowUpTarget as r" (click)="cancelFollowUp()">
+  <div class="modal confirm" role="alertdialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="confirm-icon">🔔</div>
+    <h2>Send a follow-up?</h2>
+    <p class="confirm-text">
+      <b>{{ reportTeacher(r).name }}</b> will get a notification about <b>{{ reportTitle(r) }}</b>
+      (submitted {{ r.createdAt | date:'MMM d, y' }}).
+    </p>
+    <label class="fu-message">
+      <span>Message <em>(optional)</em></span>
+      <textarea rows="3" maxlength="300" [(ngModel)]="rpFollowUpMessage" [disabled]="rpFollowUpSending"
+                placeholder="e.g. I still haven't heard back about this absence. Could you check?"></textarea>
+    </label>
+    <div class="modal-actions center">
+      <button class="btn ghost" (click)="cancelFollowUp()" [disabled]="rpFollowUpSending">Cancel</button>
+      <button class="btn primary" (click)="sendFollowUp()" [disabled]="rpFollowUpSending">
+        <span class="spinner" *ngIf="rpFollowUpSending"></span>
+        {{ rpFollowUpSending ? 'Sending…' : 'Send Follow-Up' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SUBMIT REPORT MODAL ================= -->
+
+<div class="overlay" *ngIf="reportSubject" (click)="closeReport()">
+
+  <form
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    [style.--accent]="reportSubject.accent"
+    (click)="$event.stopPropagation()"
+    (ngSubmit)="submitReport()">
+
+    <button type="button" class="close-btn" (click)="closeReport()" aria-label="Close">×</button>
+
+    <div class="modal-head">
+      <span class="code">{{ reportSubject.code }}</span>
+      <h2>Submit Attendance Report</h2>
+      <p>{{ reportSubject.name }} · {{ reportSubject.teacher }}</p>
+    </div>
+
+    <label class="field">
+      <span>Class date</span>
+      <select name="reportDate" [(ngModel)]="reportDate" [class.invalid]="reportTouched && reportErrors.date">
+        <option value="">Select a class date</option>
+        <option *ngFor="let r of reportDates" [value]="r.key">
+          {{ r.date | date:'EEE, MMM d, y' }} — recorded as {{ r.status }}
+        </option>
+      </select>
+      <small class="error" *ngIf="reportTouched && reportErrors.date">{{ reportErrors.date }}</small>
+    </label>
+
+    <div class="recorded" *ngIf="selectedReportRecord as rec">
+      Currently recorded as
+      <span class="status-pill" [ngClass]="rec.status.toLowerCase()">{{ rec.status }}</span>
+    </div>
+
+    <label class="field">
+      <span>Type of problem</span>
+      <select name="reportType" [(ngModel)]="reportType" [class.invalid]="reportTouched && reportErrors.type">
+        <option value="">Select the problem</option>
+        <option *ngFor="let t of problemTypes" [value]="t">{{ t }}</option>
+      </select>
+      <small class="error" *ngIf="reportTouched && reportErrors.type">{{ reportErrors.type }}</small>
+    </label>
+
+    <label class="field">
+      <span>Reason</span>
+      <textarea
+        name="reportReason"
+        rows="4"
+        [(ngModel)]="reportReason"
+        [attr.maxlength]="reasonMax"
+        [class.invalid]="reportTouched && reportErrors.reason"
+        placeholder="Explain what happened, e.g. I attended the class but arrived during roll call…">
+      </textarea>
+      <div class="field-foot">
+        <small class="error" *ngIf="reportTouched && reportErrors.reason">{{ reportErrors.reason }}</small>
+        <small class="counter">{{ reasonLength }} / {{ reasonMax }}</small>
+      </div>
+    </label>
+
+    <div class="field">
+      <span>Supporting document <em>(optional)</em></span>
+
+      <label class="dropzone" *ngIf="!reportFileName">
+        <input type="file" accept="image/*,application/pdf" (change)="onAttachmentSelected($event)">
+        <span class="dz-icon">📎</span>
+        <span><b>Choose a file</b> — image or PDF, up to 700 KB</span>
+      </label>
+
+      <div class="file-chip" *ngIf="reportFileName">
+        <span class="dz-icon">{{ reportFileType === 'application/pdf' ? '📄' : '🖼️' }}</span>
+        <div>
+          <strong>{{ reportFileName }}</strong>
+          <small>{{ reportFileLoading ? 'Loading…' : formatBytes(reportFileSize) }}</small>
+        </div>
+        <button type="button" (click)="clearAttachment()" aria-label="Remove file">×</button>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" (click)="closeReport()" [disabled]="reportSubmitting">
+        Cancel
+      </button>
+      <button type="submit" class="btn primary" [disabled]="reportSubmitting">
+        <span class="spinner" *ngIf="reportSubmitting"></span>
+        {{ reportSubmitting ? 'Submitting…' : 'Submit Report' }}
+      </button>
+    </div>
+
+  </form>
+
+</div>
+
+
+
+<!-- ================= TOAST ================= -->
+
+<div class="toast" *ngIf="showToast" [ngClass]="toastType" role="status">
+  <span>{{ toastType === 'success' ? '✓' : '!' }}</span>
+  {{ toastMessage }}
 </div>
