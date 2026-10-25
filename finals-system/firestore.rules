@@ -23,8 +23,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
+    // Deactivated teachers (active == false) lose teacher permissions.
     function isTeacher() {
-      return signedIn() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+      return signedIn() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.get('active', true) != false;
     }
 
     function subject(id) {
@@ -111,6 +113,14 @@ service cloud.firestore {
     // Readable before sign-in so the login page can find the account by username.
     match /teachers/{uid} {
       allow read: if true;
+      // Administrators add teachers (for a login they just created) and edit or
+      // deactivate them; records are never deleted.
+      allow create: if isAdmin() && request.resource.data.uid == uid
+        && request.resource.data.role == 'teacher'
+        && request.resource.data.username is string && request.resource.data.email is string;
+      allow update: if isAdmin()
+        && onlyChanges(['fullName', 'username', 'active', 'deactivatedAt', 'deactivatedBy', 'updatedAt']);
+      allow delete: if false;
       allow update: if signedIn() && request.auth.uid == uid
         && onlyChanges(['passwordChanged', 'passwordUpdatedAt']);
     }
@@ -236,7 +246,7 @@ service cloud.firestore {
         && request.resource.data.targetUid == chat(request.resource.data.chatId).studentUid;
       // Administrator decisions on correction requests.
       allow create, update: if isAdmin()
-        && request.resource.data.type in ['reportResponse', 'reportResolved']
+        && request.resource.data.type in ['reportResponse', 'reportResolved', 'studentDropped', 'enrollmentDropped']
         && request.resource.data.createdBy == request.auth.uid;
       // A student's report (or follow-up on it) notifies the subject's assigned teacher.
       allow create: if signedIn()
@@ -244,6 +254,22 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.auth.uid in subject(request.resource.data.subjectId).studentUids
         && request.resource.data.targetUid == subject(request.resource.data.subjectId).teacherUid;
+    }
+
+    // ---------- enrollmentDrops ----------
+    // One permanent record per confirmed drop, written in the same batch that
+    // removes the student from that subject. Never edited or deleted.
+    match /enrollmentDrops/{dropId} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.teacherUid == request.auth.uid ||
+        resource.data.studentUid == request.auth.uid
+      ));
+      allow create: if isAdmin()
+        && request.resource.data.droppedBy == request.auth.uid
+        && request.resource.data.droppedAt == request.time
+        && request.resource.data.studentUid in subject(request.resource.data.subjectId).studentUids
+        && !(request.resource.data.studentUid in getAfter(/databases/$(database)/documents/subjects/$(request.resource.data.subjectId)).data.studentUids);
+      allow update, delete: if false;
     }
 
     // ---------- attendanceAudit ----------

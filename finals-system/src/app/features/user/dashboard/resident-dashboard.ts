@@ -361,6 +361,9 @@ implements OnInit, OnDestroy {
   chatBotEnabled = true;
   // Teacher replies (notifications of type 'chatReply').
   chatNotices: { id: string; chatId: string; title: string; message: string; read: boolean; createdAt: Date | null }[] = [];
+  // Administrator removed this student from a subject (confirmed drop).
+  enrollmentNotices: { id: string; subjectCode: string; subjectName: string; title: string; message: string; read: boolean; createdAt: Date | null }[] = [];
+  enrollmentDetail: ResidentDashboard['enrollmentNotices'][number] | null = null;
 
   // ---------- My Reports ----------
   reportsLoaded = false;
@@ -1016,7 +1019,8 @@ implements OnInit, OnDestroy {
       this.reminders.filter((r) => !r.read).length +
       this.attendanceNotices.filter((n) => !n.read).length +
       this.responseNotices.filter((n) => !n.read).length +
-      this.chatNotices.filter((n) => !n.read).length;
+      this.chatNotices.filter((n) => !n.read).length +
+      this.enrollmentNotices.filter((n) => !n.read).length;
 
   }
 
@@ -1096,7 +1100,7 @@ implements OnInit, OnDestroy {
         (snapshot) => {
           const fresh = this.remindersLoaded
             ? snapshot.docChanges().filter((c) => c.type !== 'removed' && !(c.doc.data() as any).read &&
-                ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse', 'chatReply'].includes((c.doc.data() as any).type))
+                ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse', 'chatReply', 'enrollmentDropped'].includes((c.doc.data() as any).type))
             : [];
           this.attendanceNotices = snapshot.docs
             .filter((d) => (d.data() as any).type === 'attendanceRecorded')
@@ -1120,6 +1124,13 @@ implements OnInit, OnDestroy {
             .map((d) => {
               const n: any = d.data();
               return { id: d.id, chatId: n.chatId || '', title: n.title || 'New chat message', message: n.message || '', read: !!n.read, createdAt: n.createdAt?.toDate?.() ?? null };
+            })
+            .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+          this.enrollmentNotices = snapshot.docs
+            .filter((d) => (d.data() as any).type === 'enrollmentDropped')
+            .map((d) => {
+              const n: any = d.data();
+              return { id: d.id, subjectCode: n.subjectCode || '', subjectName: n.subjectName || '', title: n.title || 'Enrollment update', message: n.message || '', read: !!n.read, createdAt: n.createdAt?.toDate?.() ?? null };
             })
             .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
           this.responseNotices = snapshot.docs
@@ -1155,6 +1166,11 @@ implements OnInit, OnDestroy {
 
   closeAttendanceNotice(): void {
     this.detailNotice = null;
+  }
+
+  openEnrollmentNotice(n: ResidentDashboard['enrollmentNotices'][number]): void {
+    this.showNotifications = false;
+    this.enrollmentDetail = n;
   }
 
   get detailSubject(): Subject | undefined {
@@ -1196,7 +1212,7 @@ implements OnInit, OnDestroy {
 
   // Opening the bell marks reminders read in Firestore, like teacher notifications.
   private async markRemindersRead(): Promise<void> {
-    const unread = [...this.reminders, ...this.attendanceNotices, ...this.responseNotices, ...this.chatNotices].filter((r) => !r.read);
+    const unread = [...this.reminders, ...this.attendanceNotices, ...this.responseNotices, ...this.chatNotices, ...this.enrollmentNotices].filter((r) => !r.read);
     if (!unread.length) return;
     unread.forEach((r) => (r.read = true));
     try {

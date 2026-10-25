@@ -28,10 +28,18 @@ import {
   writeBatch,
   serverTimestamp,
   arrayUnion,
+  arrayRemove,
   updateDoc,
   setDoc,
   Timestamp
 } from '@angular/fire/firestore';
+
+// A separate Firebase app instance creates new teacher logins, so the
+// administrator's own session is never replaced by the new account.
+import { initializeApp as initFirebaseApp, deleteApp } from 'firebase/app';
+import { getAuth as getAppAuth, createUserWithEmailAndPassword, signOut as signOutApp } from 'firebase/auth';
+
+import { environment } from '../../../../environments/environment';
 
 import { AuthService } from '../../../services/auth.service';
 
@@ -90,7 +98,38 @@ interface Teacher {
   username: string;
   fullName: string;
   email: string;
+  // Deactivated teachers keep their records but can't sign in or be assigned.
+  active: boolean;
 }
+
+interface TeacherForm {
+  uid: string;
+  fullName: string;
+  username: string;
+  email: string;
+  password: string;
+}
+
+// enrollmentDrops/{id}: one permanent record per confirmed drop.
+interface EnrollmentDrop {
+  id: string;
+  subjectId: string;
+  subjectCode: string;
+  studentUid: string;
+  studentName: string;
+  studentId: string;
+  reason: string;
+  note: string;
+  droppedByName: string;
+  droppedAt: Date | null;
+}
+
+const DROP_REASONS = [
+  'Officially dropped the subject',
+  'Withdrew from the course',
+  'Transferred to another section',
+  'Other (see note)'
+];
 
 interface Student {
   uid: string;
@@ -265,6 +304,19 @@ export class AdminConsole implements OnInit, OnDestroy {
   enrollDraft = new Set<string>();
   enrollSaving = false;
   yearLevelSaving: string | null = null;
+  readonly dropReasons = DROP_REASONS;
+  enrollmentDrops: EnrollmentDrop[] = [];
+  dropTarget: Student | null = null;
+  dropReason = DROP_REASONS[0];
+  dropNote = '';
+  dropConfirmed = false;
+  dropSubmitted = false;
+  dropSaving = false;
+
+  // ---------- teacher accounts ----------
+  teacherForm: TeacherForm | null = null;
+  teacherFormSubmitted = false;
+  teacherSaving = false;
 
   // ---------- notifications ----------
   showBell = false;
@@ -387,7 +439,7 @@ export class AdminConsole implements OnInit, OnDestroy {
     this.listen('teachers', collection(this.firestore, 'teachers'), (docs) => {
       this.teachers = docs.map((d) => {
         const t: any = d.data();
-        return { uid: d.id, username: t.username || '', fullName: t.fullName || t.username || 'Teacher', email: t.email || '' };
+        return { uid: d.id, username: t.username || '', fullName: t.fullName || t.username || 'Teacher', email: t.email || '', active: t.active !== false };
       }).sort((a, b) => a.username.localeCompare(b.username));
       this.syncDrafts();
     });
@@ -397,6 +449,25 @@ export class AdminConsole implements OnInit, OnDestroy {
         const s: any = d.data();
         return { uid: d.id, fullName: s.fullName || 'Unnamed student', studentId: s.studentId || s.username || '', yearLevel: s.yearLevel || '' };
       }).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    });
+
+    // Confirmed drops (enrollment history; never deleted).
+    this.listen('drops', query(collection(this.firestore, 'enrollmentDrops'), orderBy('droppedAt', 'desc')), (docs) => {
+      this.enrollmentDrops = docs.map((d) => {
+        const x: any = d.data();
+        return {
+          id: d.id,
+          subjectId: x.subjectId || '',
+          subjectCode: x.subjectCode || '',
+          studentUid: x.studentUid || '',
+          studentName: x.studentName || '',
+          studentId: x.studentId || '',
+          reason: x.reason || '',
+          note: x.note || '',
+          droppedByName: x.droppedByName || '',
+          droppedAt: x.droppedAt?.toDate?.() ?? null
+        };
+      });
     });
 
     // Attendance Audit Trail: every correction request and every completed correction.
@@ -1114,7 +1185,7 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   // Keeps each teacher's editable slots in step with Firestore unless they're mid-edit.
   private syncDrafts(): void {
-    for (const t of this.teachers) {
+    for (const t of this.activeTeachers) {
       const current = this.assignedTo(t.uid).map((s) => s.id);
       const draft = this.draftAssignments[t.uid];
       if (!draft || !this.isDirty(t.uid, draft)) {
@@ -1221,6 +1292,183 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   }
 
+  get activeTeachers(): Teacher[] {
+    return this.teachers.filter((t) => t.active);
+  }
+
+  get inactiveTeachers(): Teacher[] {
+    return this.teachers.filter((t) => !t.active);
+  }
+
+  // ---------- add / edit teacher ----------
+
+  openAddTeacher(): void {
+    this.teacherForm = { uid: '', fullName: '', username: '', email: '', password: '' };
+    this.teacherFormSubmitted = false;
+  }
+
+  openEditTeacher(t: Teacher): void {
+    this.teacherForm = { uid: t.uid, fullName: t.fullName, username: t.username, email: t.email, password: '' };
+    this.teacherFormSubmitted = false;
+  }
+
+  closeTeacherForm(): void {
+    if (this.teacherSaving) return;
+    this.teacherForm = null;
+  }
+
+  get teacherFormErrors(): { fullName?: string; username?: string; email?: string; password?: string } {
+    const f = this.teacherForm;
+    const errors: { fullName?: string; username?: string; email?: string; password?: string } = {};
+    if (!f) return errors;
+    const name = f.fullName.trim();
+    const username = f.username.trim().toLowerCase();
+    if (name.length < 3) errors.fullName = 'Enter the teacher\'s full name.';
+    if (!/^[a-z0-9._]{3,30}$/.test(username)) errors.username = 'Use 3–30 lowercase letters, numbers, dots or underscores.';
+    else if (this.teachers.some((t) => t.username === username && t.uid !== f.uid)) errors.username = 'Another teacher already uses this username.';
+    if (!f.uid) {
+      const email = f.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.';
+      else if (this.teachers.some((t) => t.email === email)) errors.email = 'Another teacher already uses this email.';
+      if (f.password.length < 6) errors.password = 'The initial password needs at least 6 characters.';
+    }
+    return errors;
+  }
+
+  async saveTeacher(): Promise<void> {
+
+    const f = this.teacherForm;
+    this.teacherFormSubmitted = true;
+    if (!f || this.teacherSaving || Object.keys(this.teacherFormErrors).length) return;
+
+    this.teacherSaving = true;
+    const fullName = f.fullName.trim();
+    const username = f.username.trim().toLowerCase();
+
+    try {
+
+      if (f.uid) {
+        // Name and username; the subjects they teach show the new name too.
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          batch.update(doc(this.firestore, 'teachers', f.uid), { fullName, username, updatedAt: serverTimestamp() });
+          for (const s of this.subjects.filter((x) => x.teacherUid === f.uid)) {
+            batch.update(doc(this.firestore, 'subjects', s.id), { teacherName: fullName, updatedAt: serverTimestamp() });
+          }
+          this.logActivity(batch, 'assignment', `Updated teacher ${fullName} (${username}).`);
+          await batch.commit();
+        });
+        this.zone.run(() => {
+          this.teacherSaving = false;
+          this.teacherForm = null;
+          this.toast(`Saved ${fullName}'s details.`, 'success');
+        });
+        return;
+      }
+
+      // New login in Firebase Authentication (separate app instance), then the
+      // teachers/{uid} record written by this administrator.
+      const email = f.email.trim().toLowerCase();
+      const signupApp = initFirebaseApp(environment.firebase, `teacher-signup-${Date.now()}`);
+      let uid = '';
+      try {
+        const signupAuth = getAppAuth(signupApp);
+        const credential = await createUserWithEmailAndPassword(signupAuth, email, f.password);
+        uid = credential.user.uid;
+        await signOutApp(signupAuth);
+      } finally {
+        await deleteApp(signupApp);
+      }
+
+      await runInInjectionContext(this.injector, async () => {
+        const batch = writeBatch(this.firestore);
+        batch.set(doc(this.firestore, 'teachers', uid), {
+          uid,
+          username,
+          email,
+          fullName,
+          role: 'teacher',
+          photoURL: '',
+          passwordChanged: false,
+          active: true,
+          createdAt: serverTimestamp(),
+          createdBy: this.uid
+        });
+        this.logActivity(batch, 'assignment', `Added teacher ${fullName} (${username}).`);
+        await batch.commit();
+      });
+
+      this.zone.run(() => {
+        this.teacherSaving = false;
+        this.teacherForm = null;
+        this.toast(`${fullName} can now sign in at Teacher Login with "${username}". Assign two subjects below.`, 'success');
+      });
+
+    } catch (error: any) {
+      console.error('SAVE TEACHER ERROR:', error);
+      const code = error?.code || '';
+      this.zone.run(() => {
+        this.teacherSaving = false;
+        this.toast(
+          code === 'auth/email-already-in-use' ? 'That email already has a login. Use a different email.'
+            : code === 'auth/weak-password' ? 'The initial password is too weak.'
+            : code === 'auth/invalid-email' ? 'That email address is not valid.'
+            : 'Could not save the teacher. Nothing was changed — please try again.',
+          'error'
+        );
+      });
+    }
+
+  }
+
+  // ---------- deactivate / reactivate ----------
+  // Records (attendance, reports, audit) stay; their subjects become unassigned
+  // so they can be given to another teacher.
+
+  deactivateTeacher(t: Teacher): void {
+    const held = this.subjects.filter((s) => s.teacherUid === t.uid);
+    this.askConfirm({
+      title: `Deactivate ${t.fullName}?`,
+      message: `${t.fullName} will no longer be able to sign in.` +
+        (held.length ? `\n\nUnassigned (notified): ${held.map((s) => s.code).join(', ')}. Assign them to another teacher afterwards.` : '') +
+        `\n\nTheir attendance records, reports and audit history are kept.`,
+      confirmLabel: 'Deactivate',
+      danger: true,
+      action: async () => {
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          batch.update(doc(this.firestore, 'teachers', t.uid), { active: false, deactivatedAt: serverTimestamp(), deactivatedBy: this.uid, updatedAt: serverTimestamp() });
+          for (const s of held) {
+            batch.update(doc(this.firestore, 'subjects', s.id), { teacherUid: '', teacherName: '', updatedAt: serverTimestamp() });
+            this.queueAssignmentNotice(batch, t.uid, s, 'unassigned');
+          }
+          this.logActivity(batch, 'assignment', `Deactivated ${t.fullName}${held.length ? ' and unassigned ' + held.map((s) => s.code).join(', ') : ''}.`);
+          await batch.commit();
+        });
+        delete this.draftAssignments[t.uid];
+        this.toast(`${t.fullName} was deactivated.`, 'success');
+      }
+    });
+  }
+
+  reactivateTeacher(t: Teacher): void {
+    this.askConfirm({
+      title: `Reactivate ${t.fullName}?`,
+      message: `${t.fullName} will be able to sign in again. Assign two subjects to them afterwards.`,
+      confirmLabel: 'Reactivate',
+      danger: false,
+      action: async () => {
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          batch.update(doc(this.firestore, 'teachers', t.uid), { active: true, updatedAt: serverTimestamp() });
+          this.logActivity(batch, 'assignment', `Reactivated ${t.fullName}.`);
+          await batch.commit();
+        });
+        this.toast(`${t.fullName} was reactivated.`, 'success');
+      }
+    });
+  }
+
   // One notification per teacher+subject (fixed doc ID): a later change to the
   // same pair overwrites it as unread instead of piling up duplicates.
   private queueAssignmentNotice(batch: any, teacherUid: string, s: SubjectDoc, action: 'assigned' | 'unassigned'): void {
@@ -1324,6 +1572,143 @@ export class AdminConsole implements OnInit, OnDestroy {
           this.enrollSaving = false;
         }
       }
+    });
+
+  }
+
+  isEnrolledNow(student: Student): boolean {
+    return !!this.enrollSubject?.studentUids.includes(student.uid);
+  }
+
+  // Most recent confirmed drop of this student from the selected subject.
+  lastDrop(student: Student): EnrollmentDrop | undefined {
+    const subject = this.enrollSubject;
+    return subject ? this.enrollmentDrops.find((d) => d.subjectId === subject.id && d.studentUid === student.uid) : undefined;
+  }
+
+  get subjectDrops(): EnrollmentDrop[] {
+    const subject = this.enrollSubject;
+    return subject ? this.enrollmentDrops.filter((d) => d.subjectId === subject.id) : [];
+  }
+
+  openDrop(student: Student): void {
+    if (this.enrollDirty) {
+      this.toast('Save or undo your enrollment changes before removing a student.', 'error');
+      return;
+    }
+    if (!this.isEnrolledNow(student)) {
+      this.toast(`${student.fullName} is not enrolled in this subject.`, 'error');
+      return;
+    }
+    this.dropTarget = student;
+    this.dropReason = DROP_REASONS[0];
+    this.dropNote = '';
+    this.dropConfirmed = false;
+    this.dropSubmitted = false;
+  }
+
+  closeDrop(): void {
+    if (this.dropSaving) return;
+    this.dropTarget = null;
+  }
+
+  get dropError(): string {
+    if (!this.dropConfirmed) return 'Tick the box to confirm the student officially dropped this subject.';
+    if (this.dropReason === 'Other (see note)' && this.dropNote.trim().length < 5) return 'Explain the reason in the note (at least 5 characters).';
+    return '';
+  }
+
+  // Removes the student from this subject only. Attendance, reports and the
+  // audit trail are untouched; a permanent drop record keeps the history.
+  async confirmDrop(): Promise<void> {
+
+    const student = this.dropTarget;
+    const subject = this.enrollSubject;
+    this.dropSubmitted = true;
+    if (!student || !subject || this.dropSaving || this.dropError) return;
+
+    if (!subject.studentUids.includes(student.uid)) {
+      this.dropTarget = null;
+      this.toast(`${student.fullName} was already removed from ${subject.code}.`, 'error');
+      return;
+    }
+
+    this.dropSaving = true;
+    const reason = this.dropReason;
+    const note = this.dropNote.trim();
+    const date = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    const why = reason + (note ? ` — ${note}` : '');
+    let dropId = '';
+
+    try {
+
+      await runInInjectionContext(this.injector, async () => {
+        const batch = writeBatch(this.firestore);
+        const dropRef = doc(collection(this.firestore, 'enrollmentDrops'));
+        dropId = dropRef.id;
+        batch.update(doc(this.firestore, 'subjects', subject.id), { studentUids: arrayRemove(student.uid), updatedAt: serverTimestamp() });
+        batch.set(dropRef, {
+          subjectId: subject.id,
+          subjectCode: subject.code,
+          subjectName: subject.name,
+          teacherUid: subject.teacherUid,
+          studentUid: student.uid,
+          studentName: student.fullName,
+          studentId: student.studentId,
+          reason,
+          note,
+          droppedBy: this.uid,
+          droppedByName: this.adminName,
+          droppedAt: serverTimestamp()
+        });
+        this.logActivity(batch, 'enrollment', `Removed ${student.fullName} (${student.studentId || 'no ID'}) from ${subject.code}: ${why}.`);
+        await batch.commit();
+      });
+
+    } catch (error) {
+      console.error('DROP ERROR:', error);
+      this.zone.run(() => {
+        this.dropSaving = false;
+        this.toast(`Could not remove ${student.fullName}. Nothing was changed — please try again.`, 'error');
+      });
+      return;
+    }
+
+    // Saved — now notify (fixed IDs per drop, so a retry never duplicates).
+    let notified = true;
+    try {
+      await runInInjectionContext(this.injector, async () => {
+        if (subject.teacherUid) {
+          await setDoc(doc(this.firestore, 'notifications', `drop_${dropId}_teacher`), {
+            type: 'studentDropped', targetUid: subject.teacherUid, targetRole: 'teacher',
+            subjectId: subject.id, subjectCode: subject.code, subjectName: subject.name,
+            studentUid: student.uid, studentName: student.fullName, studentId: student.studentId, dropId,
+            title: `Student dropped · ${subject.code}`,
+            message: `${student.fullName}${student.studentId ? ' (' + student.studentId + ')' : ''} was removed from ${subject.code} — ${subject.name} on ${date}. Reason: ${why}. Their earlier attendance records are kept.`,
+            read: false, createdAt: serverTimestamp(), createdBy: this.uid
+          });
+        }
+        await setDoc(doc(this.firestore, 'notifications', `drop_${dropId}_student`), {
+          type: 'enrollmentDropped', targetUid: student.uid, targetRole: 'student',
+          subjectId: subject.id, subjectCode: subject.code, subjectName: subject.name, dropId,
+          title: `Enrollment removed · ${subject.code}`,
+          message: `Your enrollment in ${subject.code} — ${subject.name} was removed on ${date} because you were confirmed to have dropped it. Reason: ${why}. Your previous attendance records are kept. If this is a mistake, contact the school office.`,
+          read: false, createdAt: serverTimestamp(), createdBy: this.uid
+        });
+      });
+    } catch (error) {
+      console.error('DROP NOTIFICATION ERROR:', error);
+      notified = false;
+    }
+
+    this.zone.run(() => {
+      this.enrollDraft.delete(student.uid);
+      this.enrollDraft = new Set(this.enrollDraft);
+      this.dropSaving = false;
+      this.dropTarget = null;
+      this.toast(notified
+        ? `${student.fullName} was removed from ${subject.code}. The ${subject.teacherUid ? 'teacher and student were' : 'student was'} notified.`
+        : `${student.fullName} was removed from ${subject.code}, but a notification could not be sent.`, notified ? 'success' : 'error');
     });
 
   }

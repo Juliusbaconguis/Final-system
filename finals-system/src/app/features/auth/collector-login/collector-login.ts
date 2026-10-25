@@ -117,7 +117,9 @@ export class TeacherLogin implements OnInit {
 
       const code = error?.code || '';
 
-      if (error?.message === 'Teacher not found') {
+      if (error?.message === 'Teacher deactivated') {
+        this.popup('This teacher account has been deactivated. Please contact the administrator.', 'error');
+      } else if (error?.message === 'Teacher not found') {
         this.errorUsername = 'No teacher account found with this username.';
         this.popup('Teacher account not found.', 'error');
       } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
@@ -322,7 +324,9 @@ export class TeacherLogin implements OnInit {
 
       const code = error?.code || '';
 
-      if (error?.message === 'Teacher not found') {
+      if (error?.message === 'Teacher deactivated') {
+        this.popup('This teacher account has been deactivated. Please contact the administrator.', 'error');
+      } else if (error?.message === 'Teacher not found') {
         this.popup('No teacher account found with this username.', 'error');
       } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
         this.popup('Username or current password is incorrect.', 'error');

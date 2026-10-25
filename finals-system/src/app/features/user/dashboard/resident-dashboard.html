@@ -99,10 +99,10 @@
 
           <div class="dropdown-head">
             <h3>Notifications</h3>
-            <span>{{ alerts.length + reportNotices.length + reminders.length + attendanceNotices.length + responseNotices.length + chatNotices.length }}</span>
+            <span>{{ alerts.length + reportNotices.length + reminders.length + attendanceNotices.length + responseNotices.length + chatNotices.length + enrollmentNotices.length }}</span>
           </div>
 
-          <div class="empty" *ngIf="alerts.length === 0 && reportNotices.length === 0 && reminders.length === 0 && attendanceNotices.length === 0 && responseNotices.length === 0 && chatNotices.length === 0">
+          <div class="empty" *ngIf="alerts.length === 0 && reportNotices.length === 0 && reminders.length === 0 && attendanceNotices.length === 0 && responseNotices.length === 0 && chatNotices.length === 0 && enrollmentNotices.length === 0">
             <span>🎉</span>
             You're within the absence limit in every subject.
           </div>
@@ -130,6 +130,17 @@
             </div>
             <p>{{ m.message }}</p>
           </div>
+
+          <button class="report-notice attendance-notice enrollment-notice" *ngFor="let n of enrollmentNotices" [class.unread]="!n.read" (click)="openEnrollmentNotice(n)">
+            <div class="alert-top">
+              <span class="alert-icon">➖</span>
+              <div>
+                <strong>{{ n.title }}</strong>
+                <span class="alert-subject">{{ n.subjectName }} · {{ n.createdAt ? (n.createdAt | date:'MMM d, h:mm a') : 'Just now' }}</span>
+              </div>
+            </div>
+            <p>{{ n.message }}</p>
+          </button>
 
           <button class="report-notice attendance-notice chat-notice" *ngFor="let n of chatNotices" [class.unread]="!n.read" (click)="openChatFromNotice(n.chatId)">
             <div class="alert-top">
@@ -912,6 +923,23 @@
 </div>
 
 
+
+<!-- ================= ENROLLMENT UPDATE (from a notification) ================= -->
+
+<div class="overlay" *ngIf="enrollmentDetail as n" (click)="enrollmentDetail = null">
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="enrollmentDetail = null" aria-label="Close">×</button>
+    <div class="modal-head">
+      <span class="code">{{ n.subjectCode }}</span>
+      <h2>Enrollment removed</h2>
+      <p>{{ n.subjectName }}<ng-container *ngIf="n.createdAt"> · {{ n.createdAt | date:'MMMM d, y' }}</ng-container></p>
+    </div>
+    <p class="att-note bad">{{ n.message }}</p>
+    <div class="modal-actions">
+      <button class="btn primary" (click)="enrollmentDetail = null; setView('subjects')">Back to My Subjects</button>
+    </div>
+  </div>
+</div>
 
 <!-- ================= ATTENDANCE DETAILS (from a notification) ================= -->
 

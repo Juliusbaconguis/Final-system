@@ -102,8 +102,8 @@
           </div>
           <div class="notif-empty" *ngIf="!notifications.length">No notifications yet.</div>
           <div class="notif-item" *ngFor="let n of notifications" [class.removed]="n.action === 'unassigned'"
-               [class.clickable]="n.type === 'chatEscalated' || n.type === 'chatMessage' || n.type === 'studentReport' || n.type === 'reportFollowUp' || n.type === 'lateStreak' || n.type === 'absenceRisk'" (click)="openNotification(n)">
-            <span class="notif-icon">{{ n.type === 'chatEscalated' || n.type === 'chatMessage' ? '💬' : n.type === 'reportFollowUp' ? '🔔' : n.type === 'lateStreak' ? '⏰' : n.type === 'absenceRisk' ? '🚨' : n.type === 'studentReport' ? '📝' : n.type === 'reportResolved' ? '🛡️' : n.action === 'unassigned' ? '➖' : n.action === 'scheduleUpdated' ? '🗓️' : '📘' }}</span>
+               [class.clickable]="n.type === 'chatEscalated' || n.type === 'chatMessage' || n.type === 'studentReport' || n.type === 'reportFollowUp' || n.type === 'reportResolved' || n.type === 'studentDropped' || n.type === 'lateStreak' || n.type === 'absenceRisk'" (click)="openNotification(n)">
+            <span class="notif-icon">{{ n.type === 'chatEscalated' || n.type === 'chatMessage' ? '💬' : n.type === 'reportFollowUp' ? '🔔' : n.type === 'lateStreak' ? '⏰' : n.type === 'absenceRisk' ? '🚨' : n.type === 'studentReport' ? '📝' : n.type === 'reportResolved' ? '🛡️' : n.type === 'studentDropped' ? '➖' : n.action === 'unassigned' ? '➖' : n.action === 'scheduleUpdated' ? '🗓️' : '📘' }}</span>
             <div>
               <strong>{{ n.title }}</strong>
               <p>{{ n.message }}</p>

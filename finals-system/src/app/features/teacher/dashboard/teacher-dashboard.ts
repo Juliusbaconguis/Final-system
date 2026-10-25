@@ -204,7 +204,7 @@ interface TeacherNotification {
 }
 
 // Notification types shown in the teacher's bell.
-const TEACHER_NOTIFICATION_TYPES = ['teacherAssignment', 'scheduleChange', 'studentReport', 'reportFollowUp', 'lateStreak', 'absenceRisk', 'chatEscalated', 'chatMessage', 'reportResolved'];
+const TEACHER_NOTIFICATION_TYPES = ['teacherAssignment', 'scheduleChange', 'studentReport', 'reportFollowUp', 'lateStreak', 'absenceRisk', 'chatEscalated', 'chatMessage', 'reportResolved', 'studentDropped'];
 
 interface StudentReport {
   id: string;
@@ -449,7 +449,7 @@ export class TeacherDashboard implements OnInit, OnDestroy {
         getDoc(doc(this.firestore, 'teachers', uid))
       );
 
-      if (!snap.exists()) {
+      if (!snap.exists() || (snap.data() as any).active === false) {
         await signOut(this.auth);
         this.zone.run(() => this.router.navigate(['/teacher-login']));
         return;
@@ -1569,6 +1569,13 @@ export class TeacherDashboard implements OnInit, OnDestroy {
     }
     if (n.type === 'absenceRisk') {
       this.viewStudentAttendance(n.studentUid, n.subjectId);
+      return;
+    }
+    if (n.type === 'studentDropped') {
+      // The student is no longer on the roster; show the subject's current students.
+      this.showNotifications = false;
+      this.go('students');
+      this.studentSubjectFilter = this.subjectById(n.subjectId) ? n.subjectId : 'All';
       return;
     }
     if (n.type === 'lateStreak') {

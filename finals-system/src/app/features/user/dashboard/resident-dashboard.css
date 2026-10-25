@@ -2380,3 +2380,5 @@ button {
 
 .att-note.neutral { background: #f0f9ff; color: #075985; }
 .att-note.bad { background: var(--bad-soft); color: var(--bad); }
+
+.report-notice.enrollment-notice { border-left-color: var(--bad); }

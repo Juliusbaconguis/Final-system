@@ -163,6 +163,10 @@ export class AuthService {
         throw new Error('Teacher not found');
       }
 
+      if (teacher.active === false) {
+        throw new Error('Teacher deactivated');
+      }
+
       await setPersistence(
         this.auth,
         remember ? browserLocalPersistence : browserSessionPersistence
@@ -190,6 +194,10 @@ export class AuthService {
 
       if (!teacher || teacher.username !== username.trim().toLowerCase()) {
         throw new Error('Teacher not found');
+      }
+
+      if (teacher.active === false) {
+        throw new Error('Teacher deactivated');
       }
 
       const credential = await signInWithEmailAndPassword(
