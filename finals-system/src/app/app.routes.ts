@@ -20,6 +20,14 @@ export const routes: Routes = [
         .then(m => m.Login)
   },
 
+  // Opened from the password-reset email (Firebase action link).
+  {
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./features/auth/reset-password/reset-password')
+        .then(m => m.ResetPassword)
+  },
+
   {
     path: 'admin-login',
     loadComponent: () =>

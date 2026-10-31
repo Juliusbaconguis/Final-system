@@ -1,5 +1,5 @@
 import { Component, HostListener, NgZone, OnInit, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../services/auth.service';
@@ -17,6 +17,7 @@ type ResetField = 'studentId' | 'currentPassword' | 'newPassword' | 'confirmPass
 export class Login implements OnInit {
 
   private zone = inject(NgZone);
+  private route = inject(ActivatedRoute);
 
   username = '';
   password = '';
@@ -38,6 +39,8 @@ export class Login implements OnInit {
   // with their initial password, so identity is already verified.
   showReset = false;
   resetMode: 'reset' | 'firstLogin' = 'reset';
+  // Accounts created by the administrator must replace the temporary password.
+  resetForced = false;
   resetStudentId = '';
   resetCurrentPassword = '';
   resetNewPassword = '';
@@ -66,6 +69,8 @@ export class Login implements OnInit {
     } catch {
       // Storage blocked; nothing to prefill.
     }
+    // From an expired reset link: "Request a new link" reopens Forgot Password.
+    if (this.route.snapshot.queryParamMap.get('forgot') === '1') this.openForgot();
   }
 
   // ================= LOGIN =================
@@ -95,15 +100,19 @@ export class Login implements OnInit {
 
     this.authService.login(loginId, this.password, this.rememberMe)
 
-    .then(() => this.zone.run(() => {
+    .then((result) => this.zone.run(() => {
 
       this.saveRememberedId(loginId);
 
       this.loggingIn = false;
 
-      // Still on the Student ID password: ask them to set their own.
-      if (usedInitialPassword) {
+      const mustChange = result?.userData?.mustChangePassword === true;
+
+      // Still on the initial password: ask them to set their own (required
+      // for accounts the administrator created).
+      if (usedInitialPassword || mustChange) {
         this.openReset('firstLogin');
+        this.resetForced = mustChange;
         this.resetStudentId = loginId;
         this.resetCurrentPassword = this.password;
         this.popup('Login successful. Please set a new password.', 'success');
@@ -184,26 +193,45 @@ export class Login implements OnInit {
 
   checkAccount() {
 
-    if (!this.forgotEmail) {
+    const input = this.forgotEmail.trim();
+
+    if (!input) {
 
       this.popup(
-        'Enter your Gmail first',
+        'Enter your Student ID Number or registered email first',
         'error'
       );
 
       return;
     }
 
-    this.authService.findUserByEmail(this.forgotEmail)
+    if (input.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input)) {
+      this.popup('Enter a valid email address.', 'error');
+      return;
+    }
+
+    this.authService.findStudentForReset(input)
 
     .then((account) => this.zone.run(() => {
 
-      if (!account) {
+      if (!account?.email) {
 
         this.foundAccount = null;
 
         this.popup(
-          'No account found with this Gmail',
+          input.includes('@') ? 'No student account is registered with this email' : 'No student account found with this Student ID',
+          'error'
+        );
+
+        return;
+      }
+
+      if (this.authService.isPlaceholderEmail(account.email)) {
+
+        this.foundAccount = null;
+
+        this.popup(
+          'This account has no real email registered yet, so a reset link cannot be delivered. Please ask the administrator to register your email.',
           'error'
         );
 
@@ -248,7 +276,7 @@ export class Login implements OnInit {
       this.forgotEmail = '';
 
       this.popup(
-        'Password reset link sent to Gmail',
+        'Password reset link sent. Check your email inbox and spam folder.',
         'success'
       );
 
@@ -258,13 +286,26 @@ export class Login implements OnInit {
 
       console.log(error);
 
+      const code = error?.code || '';
+
       this.popup(
-        'Failed to send reset link',
+        code === 'auth/too-many-requests' ? 'Too many reset requests. Please wait a while and try again.'
+          : code === 'auth/network-request-failed' ? 'Network error. Check your connection and try again.'
+          : code === 'auth/invalid-email' ? 'The email on this account is not valid. Please contact the administrator.'
+          : 'Failed to send the reset link. Please try again.',
         'error'
       );
 
     }));
 
+  }
+
+  // Shows only part of the registered email (e.g. ju•••03@gmail.com).
+  maskEmail(email: string): string {
+    const [name, domain] = (email || '').split('@');
+    if (!domain) return email;
+    const keep = name.length <= 4 ? 1 : 2;
+    return name.slice(0, keep) + '•••' + (name.length > 4 ? name.slice(-2) : '') + '@' + domain;
   }
 
   openForgot() {
@@ -296,6 +337,11 @@ export class Login implements OnInit {
   closeReset() {
 
     if (this.resetSubmitting) return;
+
+    if (this.resetMode === 'firstLogin' && this.resetForced) {
+      this.popup('Please set a new password to continue. Your temporary password must be changed.', 'error');
+      return;
+    }
 
     this.showReset = false;
 

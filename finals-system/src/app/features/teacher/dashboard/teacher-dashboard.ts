@@ -40,6 +40,8 @@ import { ChatWindow } from '../../chat/chat-window';
 
 import { ChatDoc, ChatMessage } from '../../../shared/chat';
 
+import { SimplePdf, PDF_COLORS } from '../../../shared/pdf';
+
 import {
   AttendanceDoc,
   AttendanceStatus,
@@ -83,7 +85,7 @@ import {
   timeRangeLabel as rangeLabel
 } from '../../../shared/attendance';
 
-type Section = 'overview' | 'attendance' | 'students' | 'reports' | 'analytics' | 'alerts' | 'chat';
+type Section = 'dashboard' | 'overview' | 'attendance' | 'students' | 'reports' | 'analytics' | 'alerts' | 'chat';
 
 // ---------- attendance alerts ----------
 interface LateAlert {
@@ -157,6 +159,79 @@ interface Student {
   email: string;
 }
 
+// A class on today's schedule (dashboard).
+interface TodayClass {
+  subject: SubjectDoc;
+  session: ClassSession;
+  enrolled: number;
+  recorded: number;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+}
+
+// One student in a subject's enrolled-students list (dashboard).
+interface EnrolledRow {
+  uid: string;
+  fullName: string;
+  studentId: string;
+  email: string;
+  status: 'Enrolled' | 'Dropped';
+  droppedAt: Date | null;
+  stats: AttendanceStats;
+}
+
+// One row of the Attendance Records table (an existing attendance document).
+interface RecordRow {
+  record: AttendanceDoc;
+  subject: SubjectDoc;
+  studentName: string;
+  studentId: string;
+  scheduledTime: string;
+  sessionStart: string;
+  sessionEnd: string;
+  timeIn: string;
+  remarks: string;
+  // Edit is allowed only while the student is still enrolled.
+  lockReason: string;
+}
+
+interface MonthlyCounts {
+  expected: number;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  notRecorded: number;
+}
+
+interface MonthlyStudentRow extends MonthlyCounts {
+  name: string;
+  studentId: string;
+  subjects: string;
+  rate: number | null;
+}
+
+interface MonthlyPeriod extends MonthlyCounts {
+  label: string;
+}
+
+interface MonthlyReport {
+  month: string;
+  monthLabel: string;
+  scopeLabel: string;
+  subjectId: string;
+  studentUid: string;
+  studentName: string;
+  rows: MonthlyStudentRow[];
+  totals: MonthlyCounts;
+  rate: number | null;
+  days: MonthlyPeriod[];
+  weeks: MonthlyPeriod[];
+  sentences: string[];
+}
+
 interface RosterRow {
   student: Student;
   saved: AttendanceStatus | null;
@@ -204,7 +279,7 @@ interface TeacherNotification {
 }
 
 // Notification types shown in the teacher's bell.
-const TEACHER_NOTIFICATION_TYPES = ['teacherAssignment', 'scheduleChange', 'studentReport', 'reportFollowUp', 'lateStreak', 'absenceRisk', 'chatEscalated', 'chatMessage', 'reportResolved', 'studentDropped'];
+const TEACHER_NOTIFICATION_TYPES = ['teacherAssignment', 'scheduleChange', 'studentReport', 'reportFollowUp', 'lateStreak', 'absenceRisk', 'chatEscalated', 'chatMessage', 'reportResolved', 'studentDropped', 'studentAdded'];
 
 interface StudentReport {
   id: string;
@@ -263,7 +338,8 @@ export class TeacherDashboard implements OnInit, OnDestroy {
   readonly reportStatuses = CORRECTION_STATUSES;
   readonly weekdayNames = WEEKDAY_NAMES;
 
-  section: Section = 'overview';
+  // Dashboard overview is the landing page; 'overview' is Attendance Records.
+  section: Section = 'dashboard';
   sidebarOpen = false;
   showProfileMenu = false;
 
@@ -282,6 +358,45 @@ export class TeacherDashboard implements OnInit, OnDestroy {
   subjects: SubjectDoc[] = [];
   students = new Map<string, Student>();
   attendance: AttendanceDoc[] = [];
+
+  // ---------- dashboard overview ----------
+  dashSubjectId = '';
+  dashSearch = '';
+  dashStatus: 'All' | 'Enrolled' | 'Dropped' = 'Enrolled';
+  dashSortDesc = false;
+  // Students removed from this teacher's subjects (enrollmentDrops).
+  drops: { subjectId: string; studentUid: string; studentName: string; studentId: string; droppedAt: Date | null }[] = [];
+  private unsubDrops: (() => void) | null = null;
+
+  // ---------- attendance records (main page) ----------
+  recordRows: RecordRow[] = [];
+  recSearch = '';
+  recSubject = 'All';
+  recFrom = '';
+  recTo = '';
+  recMonth = '';
+  recStatus = 'All';
+  // Each subject container has its own student search and page.
+  subjSearch: Record<string, string> = {};
+  subjPage: Record<string, number> = {};
+  readonly recPageSize = 20;
+
+  editRow: RecordRow | null = null;
+  editStatus: AttendanceStatus = 'Present';
+  editArrival = '';
+  editExcuse = '';
+  editExcuseOther = '';
+  editReason = '';
+  editSubmitted = false;
+  editSaving = false;
+
+  // ---------- monthly report export ----------
+  exportOpen = false;
+  exportMonth = dateKey(new Date()).slice(0, 7);
+  exportSubject = 'All';
+  exportStudent = 'All';
+  exporting = false;
+  exportError = '';
   reports: StudentReport[] = [];
 
   // ---------- overview ----------
@@ -435,6 +550,7 @@ export class TeacherDashboard implements OnInit, OnDestroy {
     this.unsubConversions?.();
     this.unsubChats?.();
     this.unsubChatMessages?.();
+    this.unsubDrops?.();
     if (this.toastTimer) clearTimeout(this.toastTimer);
   }
 
@@ -470,6 +586,7 @@ export class TeacherDashboard implements OnInit, OnDestroy {
       this.subscribePolicy();
       this.subscribeConversions(uid);
       this.subscribeChats(uid);
+      this.subscribeDrops(uid);
 
     } catch (error) {
       console.error('TEACHER PROFILE ERROR:', error);
@@ -767,6 +884,780 @@ export class TeacherDashboard implements OnInit, OnDestroy {
     this.buildRoster();
     this.buildAnalytics();
     this.buildAttendanceAlerts();
+    this.buildRecordRows();
+
+  }
+
+  // ================= DASHBOARD OVERVIEW =================
+  // Built from the same live data as every other section (subjects, students,
+  // attendance, reports), so it updates as soon as the administrator changes
+  // an assignment or enrollment.
+
+  private subscribeDrops(uid: string): void {
+    this.unsubDrops?.();
+    this.unsubDrops = runInInjectionContext(this.injector, () =>
+      onSnapshot(query(collection(this.firestore, 'enrollmentDrops'), where('teacherUid', '==', uid)), (snap) => {
+        this.drops = snap.docs.map((d) => {
+          const x: any = d.data();
+          return { subjectId: x.subjectId || '', studentUid: x.studentUid || '', studentName: x.studentName || '', studentId: x.studentId || '', droppedAt: x.droppedAt?.toDate?.() ?? null };
+        });
+      }, (error) => console.error('DROPS ERROR:', error))
+    );
+  }
+
+  // Unique students across all assigned subjects (a student in two subjects counts once).
+  get uniqueEnrolled(): number {
+    return new Set(this.subjects.flatMap((s) => s.studentUids)).size;
+  }
+
+  get todayClasses(): TodayClass[] {
+    const list: TodayClass[] = [];
+    for (const subject of this.subjects) {
+      for (const session of sessionsBetween(subject, this.todayKey, this.todayKey)) {
+        const marks = this.attendance.filter((a) => a.subjectId === subject.id && a.date === this.todayKey && subject.studentUids.includes(a.studentUid));
+        const count = (st: AttendanceStatus) => marks.filter((m) => m.status === st).length;
+        list.push({
+          subject, session,
+          enrolled: subject.studentUids.length,
+          recorded: marks.length,
+          present: count('Present'), late: count('Late'), absent: count('Absent'), excused: count('Excused')
+        });
+      }
+    }
+    return list.sort((a, b) => a.session.start.localeCompare(b.session.start));
+  }
+
+  get todayTotals(): { present: number; late: number; absent: number; excused: number; recorded: number; expected: number; percent: number } {
+    const t = { present: 0, late: 0, absent: 0, excused: 0, recorded: 0, expected: 0, percent: 0 };
+    for (const c of this.todayClasses) {
+      t.present += c.present; t.late += c.late; t.absent += c.absent; t.excused += c.excused;
+      t.recorded += c.recorded; t.expected += c.enrolled;
+    }
+    t.percent = t.expected ? Math.round((t.recorded / t.expected) * 100) : 0;
+    return t;
+  }
+
+  todayStatus(subject: SubjectDoc): { label: string; tone: string } {
+    const c = this.todayClasses.find((x) => x.subject.id === subject.id);
+    if (!c) return { label: 'No class today', tone: 'muted' };
+    if (!c.enrolled) return { label: 'No students enrolled', tone: 'muted' };
+    if (c.recorded >= c.enrolled) return { label: 'Attendance complete', tone: 'good' };
+    if (c.recorded) return { label: `${c.recorded} of ${c.enrolled} recorded`, tone: 'warn' };
+    return { label: 'Not taken yet', tone: 'bad' };
+  }
+
+  slotLines(subject: SubjectDoc): { day: string; time: string; room: string }[] {
+    return effectiveSlots(subject)
+      .slice()
+      .sort((a, b) => a.day - b.day || a.start.localeCompare(b.start))
+      .map((x) => ({ day: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][x.day], time: x.end && x.end !== x.start ? timeRangeLabel(x.start, x.end) : formatTime(x.start), room: x.room || subject.room || '' }));
+  }
+
+  // Take Attendance: the existing attendance page, on today's session (or the
+  // subject's most recent one when there's no class today).
+  takeAttendance(subject: SubjectDoc): void {
+    const today = sessionsBetween(subject, this.todayKey, this.todayKey)[0];
+    if (today) {
+      this.openAttendanceFor(subject.id, today.date);
+    } else {
+      this.go('attendance');
+      this.selectAttSubject(subject.id);
+    }
+  }
+
+  sessionTime(sess: ClassSession): string {
+    return sess.end && sess.end !== sess.start ? timeRangeLabel(sess.start, sess.end) : formatTime(sess.start);
+  }
+
+  openDashSubject(subjectId: string): void {
+    this.go('dashboard');
+    this.dashSubjectId = subjectId;
+    this.dashSearch = '';
+    this.dashStatus = 'Enrolled';
+    this.dashSortDesc = false;
+  }
+
+  get dashSubject(): SubjectDoc | undefined {
+    return this.subjectById(this.dashSubjectId);
+  }
+
+  // Officially enrolled students (subject.studentUids) plus students dropped
+  // from this subject, with their attendance summary for this subject only.
+  get dashRows(): EnrolledRow[] {
+    const subject = this.dashSubject;
+    if (!subject) return [];
+    const statsFor = (uid: string) => computeStats(this.attendance.filter((a) => a.subjectId === subject.id && a.studentUid === uid).map((a) => a.status));
+    const rows: EnrolledRow[] = subject.studentUids.map((uid) => {
+      const st = this.students.get(uid);
+      return { uid, fullName: st?.fullName || 'Student', studentId: st?.studentId || '', email: st?.email || '', status: 'Enrolled' as const, droppedAt: null, stats: statsFor(uid) };
+    });
+    const seen = new Set(subject.studentUids);
+    for (const d of this.drops.filter((x) => x.subjectId === subject.id && !seen.has(x.studentUid))) {
+      seen.add(d.studentUid);
+      rows.push({ uid: d.studentUid, fullName: d.studentName || 'Student', studentId: d.studentId, email: this.students.get(d.studentUid)?.email || '', status: 'Dropped', droppedAt: d.droppedAt, stats: statsFor(d.studentUid) });
+    }
+    const q = this.dashSearch.trim().toLowerCase();
+    return rows
+      .filter((r) => (this.dashStatus === 'All' || r.status === this.dashStatus) &&
+        (!q || r.fullName.toLowerCase().includes(q) || r.studentId.toLowerCase().includes(q)))
+      .sort((a, b) => (this.dashSortDesc ? -1 : 1) * a.fullName.localeCompare(b.fullName));
+  }
+
+  // That student's records in this subject, on the Attendance Records page.
+  viewStudentRecords(row: EnrolledRow): void {
+    const subject = this.dashSubject;
+    if (!subject) return;
+    this.clearRecFilters();
+    this.recSubject = subject.id;
+    this.subjSearch[subject.id] = row.studentId || row.fullName;
+    this.go('overview');
+  }
+
+  // ================= ATTENDANCE RECORDS (main page) =================
+  // Every recorded date for this teacher's assigned subjects (the live
+  // attendance query already returns only records this teacher may read).
+
+  private sessionFor(subject: SubjectDoc, date: string): ClassSession | undefined {
+    return sessionsBetween({ ...subject, termStart: '' }, date, date)[0];
+  }
+
+  private buildRecordRows(): void {
+    const rows: RecordRow[] = [];
+    for (const record of this.attendance) {
+      const subject = this.subjectById(record.subjectId);
+      if (!subject) continue;
+      const student = this.students.get(record.studentUid);
+      const session = this.sessionFor(subject, record.date);
+      const start = session?.start || record.scheduledStart || '';
+      const end = session?.end || '';
+      const remarks = [
+        reasonText(record),
+        record.handbookRule,
+        record.lateConversionId ? 'Counted in a late → absence conversion' : ''
+      ].filter(Boolean).join(' · ');
+      rows.push({
+        record,
+        subject,
+        studentName: student?.fullName || record.studentName || 'Student',
+        studentId: student?.studentId || record.studentId || '',
+        scheduledTime: start && end ? timeRangeLabel(start, end) : start ? formatTime(start) : '—',
+        sessionStart: start,
+        sessionEnd: end,
+        timeIn: record.arrivalTime ? formatTime(record.arrivalTime) : '',
+        remarks,
+        lockReason: subject.studentUids.includes(record.studentUid) ? '' : 'Student is no longer enrolled in this subject'
+      });
+    }
+    this.recordRows = rows.sort((a, b) =>
+      b.record.date.localeCompare(a.record.date) || a.subject.code.localeCompare(b.subject.code) || a.studentName.localeCompare(b.studentName));
+  }
+
+  get filteredRecords(): RecordRow[] {
+    const q = this.recSearch.trim().toLowerCase();
+    return this.recordRows.filter((r) =>
+      (!q || r.studentName.toLowerCase().includes(q) || r.studentId.toLowerCase().includes(q)) &&
+      (this.recSubject === 'All' || r.subject.id === this.recSubject) &&
+      (this.recStatus === 'All' || r.record.status === this.recStatus) &&
+      (!this.recMonth || r.record.date.startsWith(this.recMonth)) &&
+      (!this.recFrom || r.record.date >= this.recFrom) &&
+      (!this.recTo || r.record.date <= this.recTo)
+    );
+  }
+
+  get recordSubjects(): SubjectDoc[] {
+    return this.recSubject === 'All' ? this.subjects : this.subjects.filter((s) => s.id === this.recSubject);
+  }
+
+  // One subject's rows: shared filters plus that container's own search.
+  recordsFor(subjectId: string): RecordRow[] {
+    const q = (this.subjSearch[subjectId] || '').trim().toLowerCase();
+    return this.filteredRecords.filter((r) =>
+      r.subject.id === subjectId &&
+      (!q || r.studentName.toLowerCase().includes(q) || r.studentId.toLowerCase().includes(q)));
+  }
+
+  totalFor(subjectId: string): number {
+    return this.recordRows.filter((r) => r.subject.id === subjectId).length;
+  }
+
+  pageCountFor(subjectId: string): number {
+    return Math.max(1, Math.ceil(this.recordsFor(subjectId).length / this.recPageSize));
+  }
+
+  pageFor(subjectId: string): number {
+    return Math.min(this.subjPage[subjectId] || 1, this.pageCountFor(subjectId));
+  }
+
+  pagedFor(subjectId: string): RecordRow[] {
+    const page = this.pageFor(subjectId);
+    return this.recordsFor(subjectId).slice((page - 1) * this.recPageSize, page * this.recPageSize);
+  }
+
+  setSubjPage(subjectId: string, page: number): void {
+    this.subjPage[subjectId] = Math.max(1, Math.min(page, this.pageCountFor(subjectId)));
+  }
+
+  get recFiltersActive(): boolean {
+    return !!(this.recSearch || this.recFrom || this.recTo || this.recMonth) || this.recSubject !== 'All' || this.recStatus !== 'All' ||
+      Object.values(this.subjSearch).some(Boolean);
+  }
+
+  onRecFilter(): void {
+    this.subjPage = {};
+  }
+
+  // Subject code or name clicked: show only that subject (by its Firestore ID).
+  // Search, status, month and date filters stay as they are.
+  selectRecSubject(subjectId: string): void {
+    if (!this.subjectById(subjectId)) return;
+    this.recSubject = subjectId;
+    this.onRecFilter();
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  viewAllSubjects(): void {
+    this.recSubject = 'All';
+    this.onRecFilter();
+  }
+
+  clearRecFilters(): void {
+    this.recSearch = '';
+    this.recSubject = 'All';
+    this.recFrom = '';
+    this.recTo = '';
+    this.recMonth = '';
+    this.recStatus = 'All';
+    this.subjSearch = {};
+    this.subjPage = {};
+  }
+
+  // ---------- edit one record ----------
+
+  openEdit(row: RecordRow): void {
+    if (row.lockReason) {
+      this.toast(row.lockReason + ' — the record can\'t be edited.', 'error');
+      return;
+    }
+    this.editRow = row;
+    this.editStatus = row.record.status;
+    this.editArrival = row.record.arrivalTime || '';
+    this.editExcuse = row.record.reasonCategory || '';
+    this.editExcuseOther = row.record.reasonOther || '';
+    this.editReason = '';
+    this.editSubmitted = false;
+    this.editSaving = false;
+  }
+
+  closeEdit(): void {
+    if (this.editSaving) return;
+    this.editRow = null;
+  }
+
+  get editLateCheck() {
+    const row = this.editRow;
+    if (!row || this.editStatus !== 'Late') return null;
+    return checkLateness(row.sessionStart, row.sessionEnd, this.editArrival, this.policy.lateThresholdPercent);
+  }
+
+  get editErrors(): { status?: string; arrival?: string; excuse?: string; reason?: string } {
+    const errors: { status?: string; arrival?: string; excuse?: string; reason?: string } = {};
+    const row = this.editRow;
+    if (!row) return errors;
+    if (this.editStatus === 'Late') {
+      if (!row.sessionStart || !row.sessionEnd) errors.arrival = 'This class has no scheduled start and end time, so Late can\'t be checked. Ask the administrator to set the schedule.';
+      else if (!this.editArrival) errors.arrival = 'Enter the time the student arrived.';
+      else if (this.editLateCheck && !this.editLateCheck.ok) errors.arrival = this.editLateCheck.error;
+    }
+    if (this.editStatus === 'Excused') {
+      if (!this.editExcuse) errors.excuse = 'Choose the reason for the excused absence.';
+      else if (this.editExcuse === 'Other' && this.editExcuseOther.trim().length < 3) errors.excuse = 'Describe the reason.';
+    }
+    const same = this.editStatus === row.record.status &&
+      (this.editStatus !== 'Late' || this.editArrival === row.record.arrivalTime) &&
+      (this.editStatus !== 'Excused' || (this.editExcuse === row.record.reasonCategory && this.editExcuseOther.trim() === row.record.reasonOther));
+    if (same) errors.status = 'Choose a different status (or change the details) to make a correction.';
+    if (this.editReason.trim().length < 5) errors.reason = 'Write the reason for this correction (at least 5 characters).';
+    return errors;
+  }
+
+  // Corrects the record and writes an attendanceAudit entry (original →
+  // corrected, editor, reason, server time) in one batch; the student is
+  // notified only after it saves.
+  async saveEdit(): Promise<void> {
+
+    const row = this.editRow;
+    this.editSubmitted = true;
+    if (!row || this.editSaving || Object.keys(this.editErrors).length) return;
+
+    const subject = this.subjectById(row.subject.id);
+    if (!subject || !subject.studentUids.includes(row.record.studentUid)) {
+      this.toast('You can only edit records of students enrolled in your subjects.', 'error');
+      return;
+    }
+
+    this.editSaving = true;
+    const record = row.record;
+    const status = this.editStatus;
+    const reason = this.editReason.trim();
+    const attendanceRef = doc(this.firestore, 'attendance', record.id);
+
+    try {
+
+      const snap = await runInInjectionContext(this.injector, () => getDoc(attendanceRef));
+      const originalStatus = snap.exists() ? ((snap.data() as any).status ?? '') : '';
+
+      const details = status === 'Late'
+        ? { ...EMPTY_REASON, arrivalTime: this.editArrival, scheduledStart: row.sessionStart, scheduledEnd: row.sessionEnd }
+        : status === 'Excused'
+          ? { ...EMPTY_REASON, reasonCategory: this.editExcuse, reasonOther: this.editExcuse === 'Other' ? this.editExcuseOther.trim() : '' }
+          : { ...EMPTY_REASON };
+
+      let auditId = '';
+
+      await runInInjectionContext(this.injector, async () => {
+        const batch = writeBatch(this.firestore);
+        const auditRef = doc(collection(this.firestore, 'attendanceAudit'));
+        auditId = auditRef.id;
+        batch.set(attendanceRef, {
+          subjectId: subject.id,
+          subjectCode: subject.code,
+          subjectName: subject.name,
+          teacherUid: this.uid,
+          teacherName: this.teacherName,
+          studentUid: record.studentUid,
+          studentName: row.studentName,
+          studentId: row.studentId,
+          date: record.date,
+          status,
+          ...details,
+          ...(originalStatus !== status ? { lastCorrectionId: auditRef.id } : {}),
+          updatedAt: serverTimestamp(),
+          updatedBy: this.uid
+        }, { merge: true });
+        if (originalStatus !== status) {
+          batch.set(auditRef, {
+            attendanceId: record.id,
+            reportId: '',
+            studentUid: record.studentUid,
+            studentName: row.studentName,
+            studentId: row.studentId,
+            subjectId: subject.id,
+            subjectCode: subject.code,
+            subjectName: subject.name,
+            teacherUid: this.uid,
+            classDate: record.date,
+            originalStatus,
+            correctedStatus: status,
+            reason,
+            requestedBy: this.uid,
+            requestedByName: this.teacherName,
+            correctedBy: this.uid,
+            correctedByName: this.teacherName,
+            correctedByRole: 'teacher',
+            approvedBy: this.uid,
+            approvedByName: this.teacherName,
+            requestStatus: 'Approved',
+            createdAt: serverTimestamp()
+          });
+        }
+        await batch.commit();
+      });
+
+      // Saved — tell the student (fixed ID per correction, so no duplicates).
+      let notified = true;
+      try {
+        await runInInjectionContext(this.injector, () => setDoc(doc(this.firestore, 'notifications', `corr_${auditId}`), {
+          type: 'attendanceRecorded',
+          targetUid: record.studentUid,
+          targetRole: 'student',
+          subjectId: subject.id,
+          subjectCode: subject.code,
+          subjectName: subject.name,
+          date: record.date,
+          status,
+          title: `Attendance corrected · ${subject.code}`,
+          message: `${this.teacherName} corrected your ${subject.code} attendance for ${this.formatDate(record.date)} from ${originalStatus || 'not recorded'} to ${status}. Reason: ${reason}`,
+          read: false,
+          createdAt: serverTimestamp(),
+          createdBy: this.uid
+        }));
+      } catch (error) {
+        console.error('CORRECTION NOTICE ERROR:', error);
+        notified = false;
+      }
+
+      this.zone.run(() => {
+        this.editSaving = false;
+        this.editRow = null;
+        this.toast(notified
+          ? `Saved: ${row.studentName}'s ${subject.code} record for ${this.formatDate(record.date)} is now ${status}. The student was notified.`
+          : `Saved the correction, but the student notification could not be sent.`, notified ? 'success' : 'error');
+      });
+
+    } catch (error) {
+      console.error('EDIT ATTENDANCE ERROR:', error);
+      this.zone.run(() => {
+        this.editSaving = false;
+        this.toast('Could not save the correction. Nothing was changed — please try again.', 'error');
+      });
+    }
+
+  }
+
+  // ================= EXPORT MONTHLY REPORT =================
+  // A summary of ONE selected month (the records table above is unaffected),
+  // downloaded as a PDF and submitted to the administrators.
+
+  openExport(): void {
+    this.exportOpen = true;
+    this.exportError = '';
+    // With one subject open on the records page, export that subject by default.
+    if (this.recSubject !== 'All' && this.subjectById(this.recSubject)) {
+      this.exportSubject = this.recSubject;
+      this.onExportScopeChange();
+    }
+  }
+
+  closeExport(): void {
+    if (this.exporting) return;
+    this.exportOpen = false;
+  }
+
+  get exportStudents(): Student[] {
+    const scope = this.exportSubject === 'All' ? this.subjects : this.subjects.filter((s) => s.id === this.exportSubject);
+    const uids = new Set(scope.flatMap((s) => s.studentUids));
+    return [...uids].map((u) => this.students.get(u)).filter((s): s is Student => !!s)
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+
+  onExportScopeChange(): void {
+    if (this.exportStudent !== 'All' && !this.exportStudents.some((s) => s.uid === this.exportStudent)) this.exportStudent = 'All';
+  }
+
+  private pct(part: number, whole: number): number {
+    return whole ? Math.round((part / whole) * 100) : 0;
+  }
+
+  // Expected = scheduled sessions in the month (up to today) × enrolled
+  // students; each existing record is counted once; unrecorded opportunities
+  // are reported separately and never counted as absences.
+  private buildMonthlyReport(): MonthlyReport | string {
+
+    const month = this.exportMonth;
+    if (!/^\d{4}-\d{2}$/.test(month)) return 'Choose a month.';
+
+    const first = `${month}-01`;
+    const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+    const last = `${month}-${String(lastDay).padStart(2, '0')}`;
+    const until = last < this.todayKey ? last : this.todayKey;
+    if (first > this.todayKey) return 'That month hasn\'t started yet, so there is nothing to report.';
+
+    const scope = this.exportSubject === 'All' ? this.subjects : this.subjects.filter((s) => s.id === this.exportSubject);
+    const studentFilter = this.exportStudent === 'All' ? '' : this.exportStudent;
+
+    const byKey = new Map<string, AttendanceDoc>();
+    for (const a of this.attendance) byKey.set(`${a.subjectId}_${a.date}_${a.studentUid}`, a);
+
+    const blank = (): MonthlyCounts => ({ expected: 0, present: 0, late: 0, absent: 0, excused: 0, notRecorded: 0 });
+    const add = (c: MonthlyCounts, status: AttendanceStatus | '') => {
+      c.expected++;
+      if (status === 'Present') c.present++;
+      else if (status === 'Late') c.late++;
+      else if (status === 'Absent') c.absent++;
+      else if (status === 'Excused') c.excused++;
+      else c.notRecorded++;
+    };
+
+    const totals = blank();
+    const perStudent = new Map<string, { counts: MonthlyCounts; subjects: Set<string> }>();
+    const perDay = new Map<string, MonthlyCounts>();
+    const perWeek = new Map<string, MonthlyCounts>();
+
+    for (const subject of scope) {
+      const students = subject.studentUids.filter((u) => !studentFilter || u === studentFilter);
+      for (const session of sessionsBetween(subject, first, until)) {
+        const weekKey = dateKey(startOfWeek(parseDateKey(session.date)));
+        for (const uid of students) {
+          const status = byKey.get(`${subject.id}_${session.date}_${uid}`)?.status ?? '';
+          add(totals, status);
+          if (!perStudent.has(uid)) perStudent.set(uid, { counts: blank(), subjects: new Set() });
+          const entry = perStudent.get(uid)!;
+          add(entry.counts, status);
+          entry.subjects.add(subject.code);
+          if (!perDay.has(session.date)) perDay.set(session.date, blank());
+          add(perDay.get(session.date)!, status);
+          if (!perWeek.has(weekKey)) perWeek.set(weekKey, blank());
+          add(perWeek.get(weekKey)!, status);
+        }
+      }
+    }
+
+    if (!totals.expected) {
+      return 'No scheduled classes for this selection in that month (up to today), so there is no attendance to report.';
+    }
+
+    const rateOf = (c: MonthlyCounts): number | null => {
+      const counted = c.present + c.late + c.absent;
+      return counted ? Math.round(((c.present + c.late) / counted) * 100) : null;
+    };
+
+    const rows: MonthlyStudentRow[] = [...perStudent.entries()].map(([uid, e]) => {
+      const st = this.students.get(uid);
+      return { name: st?.fullName || 'Student', studentId: st?.studentId || '', subjects: [...e.subjects].join(', '), ...e.counts, rate: rateOf(e.counts) };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+
+    const dayLabel = (key: string) => parseDateKey(key).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    const days: MonthlyPeriod[] = [...perDay.keys()].sort().map((k) => ({ label: dayLabel(k), ...perDay.get(k)! }));
+    const weeks: MonthlyPeriod[] = [...perWeek.keys()].sort().map((k, i) => {
+      const start = parseDateKey(k);
+      const end = new Date(start); end.setDate(start.getDate() + 6);
+      const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return { label: `Week ${i + 1} (${short(start)} - ${short(end)})`, ...perWeek.get(k)! };
+    });
+
+    // Plain-language explanations, computed from the numbers above.
+    const sentences: string[] = [];
+    const monthLabel = parseDateKey(first).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const attended = totals.present + totals.late;
+    sentences.push(`In ${monthLabel}, ${this.pct(attended, totals.expected)}% of the ${totals.expected} expected student attendances were Present or Late, ` +
+      `${this.pct(totals.absent, totals.expected)}% were Absent and ${this.pct(totals.excused, totals.expected)}% were Excused.` +
+      (totals.notRecorded ? ` ${totals.notRecorded} (${this.pct(totals.notRecorded, totals.expected)}%) have not been recorded yet and are not counted as absences.` : ''));
+    const overall = rateOf(totals);
+    if (overall !== null) sentences.push(`Using the school's rule (Present and Late count as attended; Excused is not counted), the attendance rate for the month is ${overall}%.`);
+    for (const d of days) {
+      const parts = [`${this.pct(d.present + d.late, d.expected)}% of the expected student attendance was Present or Late`];
+      if (d.absent) parts.push(`${this.pct(d.absent, d.expected)}% was Absent`);
+      if (d.excused) parts.push(`${this.pct(d.excused, d.expected)}% was Excused`);
+      if (d.notRecorded) parts.push(`${this.pct(d.notRecorded, d.expected)}% was not recorded`);
+      sentences.push(`On ${d.label}, ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]}.`);
+    }
+    weeks.forEach((w, i) => {
+      const rate = this.pct(w.present + w.late, w.expected);
+      sentences.push(`During ${w.label.split(' (')[0]}, attendance reached ${rate}%, while ${this.pct(w.absent, w.expected)}% was recorded as Absent.`);
+      if (i > 0) {
+        const prev = this.pct(weeks[i - 1].present + weeks[i - 1].late, weeks[i - 1].expected);
+        const name = (x: MonthlyPeriod) => x.label.split(' (')[0];
+        sentences.push(rate === prev
+          ? `Attendance stayed at ${rate}% from ${name(weeks[i - 1])} to ${name(w)}.`
+          : `Attendance ${rate > prev ? 'increased' : 'decreased'} from ${prev}% in ${name(weeks[i - 1])} to ${rate}% in ${name(w)}.`);
+      }
+    });
+    const recordedDays = days.filter((d) => d.expected > d.notRecorded);
+    if (recordedDays.length > 1) {
+      const rateDay = (d: MonthlyPeriod) => this.pct(d.present + d.late, d.expected);
+      const best = recordedDays.reduce((a, b) => (rateDay(b) > rateDay(a) ? b : a));
+      const worst = recordedDays.reduce((a, b) => (rateDay(b) < rateDay(a) ? b : a));
+      if (rateDay(best) !== rateDay(worst)) sentences.push(`The highest attendance was on ${best.label} (${rateDay(best)}%) and the lowest on ${worst.label} (${rateDay(worst)}%).`);
+    }
+
+    const subjectLabel = this.exportSubject === 'All'
+      ? `All my subjects (${scope.map((s) => s.code).join(', ')})`
+      : `${scope[0]?.code} - ${scope[0]?.name}`;
+    const student = studentFilter ? this.students.get(studentFilter) : undefined;
+
+    return {
+      month,
+      monthLabel,
+      scopeLabel: subjectLabel,
+      subjectId: this.exportSubject === 'All' ? '' : this.exportSubject,
+      studentUid: studentFilter,
+      studentName: student ? `${student.fullName}${student.studentId ? ' (' + student.studentId + ')' : ''}` : '',
+      rows,
+      totals,
+      rate: overall,
+      days,
+      weeks,
+      sentences
+    };
+
+  }
+
+  private renderReportPdf(r: MonthlyReport): Blob {
+
+    const pdf = new SimplePdf();
+    const left = pdf.margin;
+    const width = pdf.width - pdf.margin * 2;
+    const C = PDF_COLORS;
+
+    // Header
+    pdf.rect(0, 0, pdf.width, 92, C['brand']);
+    pdf.text(left, 38, 'Monthly Attendance Report', 20, true, C['white']);
+    pdf.text(left, 60, `${r.monthLabel}  |  ${r.scopeLabel}`, 11, false, C['white']);
+    pdf.text(left, 78, 'University of Science and Technology of Southern Philippines', 9, false, C['white']);
+    pdf.y = 112;
+
+    pdf.text(left, pdf.y, `Teacher: ${this.teacherName}`, 10, true); pdf.y += 15;
+    if (r.studentName) { pdf.text(left, pdf.y, `Student: ${r.studentName}`, 10, true); pdf.y += 15; }
+    pdf.text(left, pdf.y, `Generated: ${new Date().toLocaleString('en-US')}`, 9, false, C['muted']); pdf.y += 10;
+
+    // Summary
+    pdf.heading('Summary');
+    const t = r.totals;
+    const items: [string, number, number[]][] = [
+      ['Expected', t.expected, C['brand']], ['Present', t.present, C['present']], ['Late', t.late, C['late']],
+      ['Absent', t.absent, C['absent']], ['Excused', t.excused, C['excused']], ['Not recorded', t.notRecorded, C['muted']]
+    ];
+    const box = width / items.length;
+    items.forEach(([label, value, color], i) => {
+      pdf.rect(left + i * box + 2, pdf.y, box - 4, 44, C['shade']);
+      pdf.text(left + i * box + 10, pdf.y + 18, label, 8, false, C['muted']);
+      pdf.text(left + i * box + 10, pdf.y + 36, String(value), 15, true, color as any);
+    });
+    pdf.y += 56;
+    pdf.paragraph(`Attendance rate: ${r.rate === null ? 'not available (no recorded classes)' : r.rate + '%'}  (Present + Late) / (Present + Late + Absent). Excused and not-recorded classes are not counted.`, 9, C['muted']);
+
+    // Stacked bar helper
+    const bar = (label: string, c: MonthlyCounts) => {
+      pdf.ensure(20);
+      const barX = left + 150, barW = width - 150 - 40;
+      pdf.text(left, pdf.y + 10, label, 8.5);
+      let x = barX;
+      const seg = (n: number, color: number[]) => { const w = c.expected ? (n / c.expected) * barW : 0; pdf.rect(x, pdf.y + 2, w, 10, color as any); x += w; };
+      seg(c.present, C['present']); seg(c.late, C['late']); seg(c.absent, C['absent']); seg(c.excused, C['excused']); seg(c.notRecorded, C['none']);
+      pdf.text(barX + barW + 6, pdf.y + 10, `${this.pct(c.present + c.late, c.expected)}%`, 8.5, true);
+      pdf.y += 16;
+    };
+    const legend = () => {
+      pdf.ensure(16);
+      let x = left;
+      ([['Present', C['present']], ['Late', C['late']], ['Absent', C['absent']], ['Excused', C['excused']], ['Not recorded', C['none']]] as [string, number[]][])
+        .forEach(([label, color]) => { pdf.rect(x, pdf.y + 2, 8, 8, color as any); pdf.text(x + 11, pdf.y + 9, label, 8, false, C['muted']); x += SimplePdf.textWidth(label, 8) + 26; });
+      pdf.y += 16;
+    };
+
+    // Students
+    pdf.heading(r.studentName ? 'Student summary' : 'Students');
+    const cols = [
+      { h: 'Student', w: 150 }, { h: 'ID', w: 72 }, { h: 'Subjects', w: 80 },
+      { h: 'P', w: 30 }, { h: 'L', w: 30 }, { h: 'A', w: 30 }, { h: 'E', w: 30 }, { h: 'NR', w: 30 }, { h: 'Rate', w: 39 }
+    ];
+    const rowLine = (values: string[], bold: boolean, shade: boolean) => {
+      pdf.ensure(16);
+      if (shade) pdf.rect(left, pdf.y, width, 15, C['shade']);
+      let x = left + 4;
+      values.forEach((v, i) => {
+        let text = v;
+        while (SimplePdf.textWidth(text, 8.5, bold) > cols[i].w - 6 && text.length > 3) text = text.slice(0, -3) + '..';
+        pdf.text(x, pdf.y + 11, text, 8.5, bold);
+        x += cols[i].w;
+      });
+      pdf.y += 15;
+    };
+    rowLine(cols.map((c) => c.h), true, true);
+    r.rows.forEach((row, i) => rowLine([row.name, row.studentId || '-', row.subjects, String(row.present), String(row.late), String(row.absent), String(row.excused), String(row.notRecorded), row.rate === null ? '-' : row.rate + '%'], false, i % 2 === 1));
+    pdf.paragraph('P = Present, L = Late, A = Absent, E = Excused, NR = scheduled but not recorded.', 8, C['muted']);
+
+    // Daily and weekly analytics
+    pdf.heading('Daily attendance');
+    legend();
+    r.days.forEach((d) => bar(d.label, d));
+    pdf.heading('Weekly attendance');
+    legend();
+    r.weeks.forEach((w) => bar(w.label, w));
+
+    pdf.heading('What the numbers show');
+    r.sentences.forEach((s) => pdf.paragraph('- ' + s, 9.5));
+
+    return pdf.toBlob();
+
+  }
+
+  private reportFileName(r: MonthlyReport): string {
+    const scope = r.subjectId ? (this.subjectById(r.subjectId)?.code || 'subject') : 'all-subjects';
+    const who = r.studentUid ? '_' + (this.students.get(r.studentUid)?.studentId || 'student') : '';
+    return `Monthly-Report_${this.teacherUsername || 'teacher'}_${r.month}_${scope}${who}.pdf`.replace(/[^\w.-]+/g, '-');
+  }
+
+  // Download first (the teacher keeps a copy), then submit the same file to
+  // the administrators. One submission per teacher + month + scope: exporting
+  // again replaces it instead of creating duplicates.
+  async runExport(): Promise<void> {
+
+    if (this.exporting) return;
+    this.exportError = '';
+
+    const built = this.buildMonthlyReport();
+    if (typeof built === 'string') {
+      this.exportError = built;
+      return;
+    }
+    const report = built;
+
+    this.exporting = true;
+
+    let blob: Blob;
+    const fileName = this.reportFileName(report);
+    try {
+      blob = this.renderReportPdf(report);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+      console.error('REPORT PDF ERROR:', error);
+      this.exporting = false;
+      this.exportError = 'Could not create the PDF. Please try again.';
+      return;
+    }
+
+    try {
+      const pdfData: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      if (pdfData.length > 900_000) throw new Error('Report too large to submit');
+
+      const id = `${this.uid}_${report.month}_${report.subjectId || 'all'}_${report.studentUid || 'all'}`;
+
+      await runInInjectionContext(this.injector, async () => {
+        const batch = writeBatch(this.firestore);
+        batch.set(doc(this.firestore, 'monthlyReports', id), {
+          teacherUid: this.uid,
+          teacherName: this.teacherName,
+          month: report.month,
+          monthLabel: report.monthLabel,
+          subjectId: report.subjectId,
+          scopeLabel: report.scopeLabel,
+          studentUid: report.studentUid,
+          studentName: report.studentName,
+          totals: report.totals,
+          rate: report.rate,
+          studentCount: report.rows.length,
+          fileName,
+          pdfData,
+          submittedAt: serverTimestamp()
+        });
+        batch.set(doc(collection(this.firestore, 'adminActivity')), {
+          type: 'monthlyReport',
+          message: `${this.teacherName} submitted the ${report.monthLabel} attendance report (${report.scopeLabel}${report.studentName ? ', ' + report.studentName : ''}).`,
+          monthlyReportId: id,
+          actorUid: this.uid,
+          actorName: this.teacherName,
+          readBy: [],
+          createdAt: serverTimestamp()
+        });
+        await batch.commit();
+      });
+
+      this.zone.run(() => {
+        this.exporting = false;
+        this.exportOpen = false;
+        this.toast(`${report.monthLabel} report downloaded and submitted to the administrator.`, 'success');
+      });
+
+    } catch (error) {
+      console.error('REPORT SUBMIT ERROR:', error);
+      this.zone.run(() => {
+        this.exporting = false;
+        this.exportError = 'The PDF was downloaded, but submitting it to the administrator failed. Please try Export again.';
+      });
+    }
 
   }
 
@@ -1571,11 +2462,15 @@ export class TeacherDashboard implements OnInit, OnDestroy {
       this.viewStudentAttendance(n.studentUid, n.subjectId);
       return;
     }
-    if (n.type === 'studentDropped') {
-      // The student is no longer on the roster; show the subject's current students.
+    if (n.type === 'studentAdded' || n.type === 'studentDropped' || n.type === 'teacherAssignment') {
+      // The subject's enrolled-students list on the dashboard.
       this.showNotifications = false;
-      this.go('students');
-      this.studentSubjectFilter = this.subjectById(n.subjectId) ? n.subjectId : 'All';
+      if (this.subjectById(n.subjectId)) {
+        this.openDashSubject(n.subjectId);
+        this.dashStatus = n.type === 'studentDropped' ? 'All' : 'Enrolled';
+      } else {
+        this.go('dashboard');
+      }
       return;
     }
     if (n.type === 'lateStreak') {

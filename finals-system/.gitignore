@@ -45,3 +45,7 @@ Thumbs.db
 
 # Local test logins (real accounts on the live Firebase project)
 TEST_ACCOUNTS.md
+
+# One-off admin tool packages and any service-account key
+scripts/email-sync/node_modules/
+*service-account*.json

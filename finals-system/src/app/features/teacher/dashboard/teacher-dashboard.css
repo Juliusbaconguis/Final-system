@@ -1787,3 +1787,124 @@ th.num, td.num { text-align: center; }
 }
 
 .confirm-box p { margin: 6px 0 0; line-height: 1.5; }
+
+
+/* ================= ATTENDANCE RECORDS (main page) ================= */
+
+.records-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.records-head h2 { margin: 0 0 4px; font-size: 17px; }
+.records-head p { margin: 0; }
+
+.records-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.records-filters input[type='search'] { flex: 1; min-width: 220px; }
+.rec-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-2); }
+
+.records-table td { vertical-align: middle; }
+.rec-remarks { max-width: 220px; white-space: normal; font-size: 12.5px; color: var(--text-2); }
+.nowrap { white-space: nowrap; }
+.mono { font-variant-numeric: tabular-nums; }
+.empty-cell { text-align: center; color: var(--text-3); padding: 28px; }
+
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.pager > div { display: flex; align-items: center; gap: 10px; }
+
+.export-error { margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--absent-soft); color: var(--absent); font-size: 13px; }
+
+@media (max-width: 700px) {
+  .records-filters > * { flex: 1 1 100%; }
+}
+
+/* one container per subject */
+.records-toolbar { margin-bottom: 16px; }
+.records-toolbar .records-filters { margin-bottom: 0; }
+
+.subject-records { --accent: var(--brand); margin-bottom: 16px; border-top: 4px solid var(--accent); }
+.subject-records-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.subject-records-head .grow { flex: 1; min-width: 220px; }
+.subject-records-head strong { display: inline-block; margin-left: 8px; font-size: 15px; }
+.subject-records-head small { display: block; margin-top: 4px; }
+.subject-search { min-width: 240px; }
+.rec-count { margin: 10px 0 0; font-size: 12px; }
+
+@media (max-width: 700px) {
+  .subject-search { min-width: 0; width: 100%; }
+}
+
+
+/* ================= DASHBOARD OVERVIEW ================= */
+
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+
+.today-row { --accent: var(--brand); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--border); }
+.today-row:first-of-type { border-top: none; }
+.today-row .grow { flex: 1; min-width: 200px; }
+.today-row strong { margin-left: 6px; font-size: 14px; }
+.today-row small { display: block; margin-top: 4px; color: var(--text-2); }
+
+.today-status { font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #eef0f5; color: var(--text-2); white-space: nowrap; }
+.today-status.good { background: var(--present-soft); color: var(--present); }
+.today-status.warn { background: var(--late-soft); color: var(--late); }
+.today-status.bad { background: var(--absent-soft); color: var(--absent); }
+
+.att-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.att-mini div { padding: 10px; border-radius: 12px; background: var(--surface-2); text-align: center; }
+.att-mini span { display: block; font-size: 11px; color: var(--text-3); font-weight: 600; }
+.att-mini b { font-size: 20px; }
+.att-mini .present b { color: var(--present); }
+.att-mini .absent b { color: var(--absent); }
+.att-mini .late b { color: var(--late); }
+
+.link-btn { border: none; background: none; padding: 0; margin-top: 12px; font: inherit; font-size: 13px; font-weight: 700; color: var(--brand); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+
+.subject-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.subject-card { --accent: var(--brand); display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 16px; background: var(--surface); cursor: pointer; transition: box-shadow 0.2s ease, transform 0.2s ease; }
+.subject-card:hover { box-shadow: 0 8px 24px rgba(20, 30, 80, 0.08); transform: translateY(-1px); }
+.sc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.subject-card h3 { margin: 4px 0 0; font-size: 15px; }
+.sc-count { margin: 0; font-size: 13px; color: var(--text-2); }
+.sc-slots { list-style: none; margin: 0; padding: 0; font-size: 12.5px; color: var(--text-2); display: flex; flex-direction: column; gap: 3px; }
+.sc-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 8px; }
+
+.crumbs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+.crumbs .link-btn { margin-top: 0; }
+.rec-crumbs { padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+
+/* Subject code and name: two buttons, same action (show only that subject). */
+.subject-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.subject-code-link,
+.subject-name-link {
+  font-family: inherit;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
+}
+
+.subject-code-link { font-size: 12px; padding: 5px 11px; }
+.subject-code-link:hover { background: color-mix(in srgb, var(--accent) 22%, white); border-color: color-mix(in srgb, var(--accent) 35%, white); }
+
+.subject-name-link {
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+
+.subject-name-link:hover { background: color-mix(in srgb, var(--accent) 10%, white); color: var(--accent); }
+
+.subject-code-link:active,
+.subject-name-link:active { transform: scale(0.97); }
+
+.subject-code-link:focus-visible,
+.subject-name-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, white); }
+
+.subject-code-link.selected { border-color: var(--accent); }
+.subject-name-link.selected { color: var(--accent); }
+
+@media (max-width: 900px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .att-mini { grid-template-columns: repeat(2, 1fr); }
+}

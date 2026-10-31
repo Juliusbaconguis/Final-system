@@ -546,6 +546,11 @@ implements OnInit, OnDestroy {
       onSnapshot(doc(this.firestore, 'users', this.uid), (snap) => {
         if (!snap.exists()) return;
         const data: any = snap.data();
+        if (data.mustChangePassword === true) {
+          // Temporary password not replaced yet: back to login to set one.
+          signOut(this.auth).finally(() => this.zone.run(() => this.router.navigate(['/login'])));
+          return;
+        }
         this.student = {
           fullName: data.fullName || DEFAULT_STUDENT.fullName,
           studentId: data.studentId || data.username || '',

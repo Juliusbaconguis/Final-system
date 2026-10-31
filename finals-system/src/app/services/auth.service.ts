@@ -4,6 +4,8 @@ import {
   Auth,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -120,7 +122,8 @@ export class AuthService {
       try {
         await updateDoc(doc(this.firestore, 'users', credential.user.uid), {
           passwordChanged: true,
-          passwordUpdatedAt: serverTimestamp()
+          passwordUpdatedAt: serverTimestamp(),
+          mustChangePassword: false
         });
       } catch (error) {
         // The password itself is already changed; the flag is informational.
@@ -329,6 +332,42 @@ export class AuthService {
 
     });
 
+  }
+
+  // Forgot Password: the student types their Student ID (or username) or the
+  // email registered to their account; returns that student's profile.
+  // Only student accounts (accountType 'student') match, so an old non-student
+  // record that shares an email never appears here.
+  async findStudentForReset(idOrEmail: string): Promise<any | null> {
+    const clean = idOrEmail.trim();
+    return runInInjectionContext(this.injector, async () => {
+      if (clean.includes('@')) {
+        const snap = await getDocs(query(
+          collection(this.firestore, 'users'),
+          where('email', '==', clean.toLowerCase()),
+          where('accountType', '==', 'student')
+        ));
+        return snap.empty ? null : snap.docs[0].data();
+      }
+      const account = await this.findLoginAccount(clean);
+      return account?.accountType === 'student' ? account : null;
+    });
+  }
+
+  // Seeded accounts start with a placeholder address (…@students.ustp.test)
+  // that can't receive mail until a real email is registered.
+  isPlaceholderEmail(email: string): boolean {
+    return /\.test$/i.test((email || '').trim());
+  }
+
+  // Reset link from the email: check the one-time code, then save the new
+  // password in Firebase Authentication.
+  async checkResetCode(code: string): Promise<string> {
+    return runInInjectionContext(this.injector, () => verifyPasswordResetCode(this.auth, code));
+  }
+
+  async confirmNewPassword(code: string, newPassword: string): Promise<void> {
+    return runInInjectionContext(this.injector, () => confirmPasswordReset(this.auth, code, newPassword));
   }
 
   async resetPassword(email: string) {

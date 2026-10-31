@@ -23,9 +23,13 @@
     </div>
 
     <nav class="nav">
+      <button [class.active]="section === 'dashboard'" (click)="go('dashboard'); dashSubjectId = ''">
+        <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg>
+        Dashboard
+      </button>
       <button [class.active]="section === 'overview'" (click)="go('overview')">
         <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg>
-        Overview
+        Attendance Records
       </button>
       <button [class.active]="section === 'attendance'" (click)="go('attendance')">
         <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 16H5V9h14v11Zm-8.5-2.5-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>
@@ -77,7 +81,8 @@
       <div class="titles">
         <span class="eyebrow">{{ today | date:'EEEE, MMMM d, y' }}</span>
         <h1 [ngSwitch]="section">
-          <ng-container *ngSwitchCase="'overview'">Good day, {{ firstName }}</ng-container>
+          <ng-container *ngSwitchCase="'dashboard'">Good day, {{ firstName }}</ng-container>
+          <ng-container *ngSwitchCase="'overview'">Attendance Records</ng-container>
           <ng-container *ngSwitchCase="'attendance'">Record Attendance</ng-container>
           <ng-container *ngSwitchCase="'students'">My Students</ng-container>
           <ng-container *ngSwitchCase="'reports'">Student Reports</ng-container>
@@ -102,8 +107,8 @@
           </div>
           <div class="notif-empty" *ngIf="!notifications.length">No notifications yet.</div>
           <div class="notif-item" *ngFor="let n of notifications" [class.removed]="n.action === 'unassigned'"
-               [class.clickable]="n.type === 'chatEscalated' || n.type === 'chatMessage' || n.type === 'studentReport' || n.type === 'reportFollowUp' || n.type === 'reportResolved' || n.type === 'studentDropped' || n.type === 'lateStreak' || n.type === 'absenceRisk'" (click)="openNotification(n)">
-            <span class="notif-icon">{{ n.type === 'chatEscalated' || n.type === 'chatMessage' ? '💬' : n.type === 'reportFollowUp' ? '🔔' : n.type === 'lateStreak' ? '⏰' : n.type === 'absenceRisk' ? '🚨' : n.type === 'studentReport' ? '📝' : n.type === 'reportResolved' ? '🛡️' : n.type === 'studentDropped' ? '➖' : n.action === 'unassigned' ? '➖' : n.action === 'scheduleUpdated' ? '🗓️' : '📘' }}</span>
+               [class.clickable]="n.type === 'chatEscalated' || n.type === 'chatMessage' || n.type === 'studentReport' || n.type === 'reportFollowUp' || n.type === 'reportResolved' || n.type === 'studentDropped' || n.type === 'studentAdded' || (n.type === 'teacherAssignment' && n.action !== 'unassigned') || n.type === 'lateStreak' || n.type === 'absenceRisk'" (click)="openNotification(n)">
+            <span class="notif-icon">{{ n.type === 'chatEscalated' || n.type === 'chatMessage' ? '💬' : n.type === 'reportFollowUp' ? '🔔' : n.type === 'lateStreak' ? '⏰' : n.type === 'absenceRisk' ? '🚨' : n.type === 'studentReport' ? '📝' : n.type === 'reportResolved' ? '🛡️' : n.type === 'studentDropped' ? '➖' : n.type === 'studentAdded' ? '🎓' : n.action === 'unassigned' ? '➖' : n.action === 'scheduleUpdated' ? '🗓️' : '📘' }}</span>
             <div>
               <strong>{{ n.title }}</strong>
               <p>{{ n.message }}</p>
@@ -134,81 +139,264 @@
 
     <ng-container *ngIf="!loading && !loadError && subjects.length">
 
-      <!-- ================= OVERVIEW ================= -->
+      <!-- ================= DASHBOARD OVERVIEW ================= -->
 
-      <section *ngIf="section === 'overview'" class="fade">
+      <section *ngIf="section === 'dashboard' && !dashSubject" class="fade">
 
         <div class="stats">
-
           <div class="stat">
-            <div class="stat-icon blue">
-              <svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.7 0-8 1.3-8 4v3h10v-3c0-1 .4-1.9 1.1-2.6C10 13.2 8.8 13 8 13Zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4Z"/></svg>
-            </div>
-            <div>
-              <span>Total Students</span>
-              <strong>{{ totalStudents }}</strong>
-              <small>Across your subjects</small>
-            </div>
+            <div class="stat-icon blue"><svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.7 0-8 1.3-8 4v3h10v-3c0-1 .4-1.9 1.1-2.6C10 13.2 8.8 13 8 13Zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4Z"/></svg></div>
+            <div><span>Total Enrolled Students</span><strong>{{ uniqueEnrolled }}</strong><small>Unique students in your subjects</small></div>
           </div>
-
           <div class="stat">
-            <div class="stat-icon violet">
-              <svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2ZM9 4h2v5l-1-.8L9 9V4Zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16Z"/></svg>
-            </div>
-            <div>
-              <span>Subjects Handled</span>
-              <strong>{{ subjects.length }}</strong>
-              <small>{{ subjects[0]?.code }}<ng-container *ngIf="subjects.length > 1"> · {{ subjects[1]?.code }}</ng-container></small>
-            </div>
+            <div class="stat-icon violet"><svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2ZM9 4h2v5l-1-.8L9 9V4Zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16Z"/></svg></div>
+            <div><span>Subjects Handled</span><strong>{{ subjects.length }}</strong><small>Assigned by the administrator</small></div>
           </div>
-
           <div class="stat">
-            <div class="stat-icon green">
-              <svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z"/></svg>
-            </div>
-            <div>
-              <span>Attendance Completion</span>
-              <strong>{{ completionPercent }}%</strong>
-              <small>{{ completionRecorded }} of {{ completionExpected }} marks recorded</small>
-            </div>
+            <div class="stat-icon green"><svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 16H5V9h14v11Z"/></svg></div>
+            <div><span>Today's Classes</span><strong>{{ todayClasses.length }}</strong><small>{{ today | date:'EEEE' }}</small></div>
           </div>
-
           <div class="stat clickable" (click)="go('reports')">
-            <div class="stat-icon amber">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm2 16H8v-2h8v2Zm0-4H8v-2h8v2Zm-3-5V3.5L18.5 9H13Z"/></svg>
+            <div class="stat-icon amber"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm2 16H8v-2h8v2Zm0-4H8v-2h8v2Zm-3-5V3.5L18.5 9H13Z"/></svg></div>
+            <div><span>Pending Student Reports</span><strong>{{ pendingReports }}</strong><small>{{ pendingReports ? 'Waiting for your response' : 'All caught up' }}</small></div>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+
+          <!-- Today's classes -->
+          <div class="panel">
+            <div class="panel-head"><h2>Today's Classes</h2><span class="muted">{{ today | date:'EEEE, MMM d' }}</span></div>
+            <div class="empty" *ngIf="!todayClasses.length"><span>☕</span>No classes scheduled for you today.</div>
+            <div class="today-row" *ngFor="let c of todayClasses" [style.--accent]="c.subject.accent">
+              <div class="grow">
+                <span class="code">{{ c.subject.code }}</span>
+                <strong>{{ c.subject.name }}</strong>
+                <small>🕘 {{ sessionTime(c.session) }}<ng-container *ngIf="c.session.room"> · 📍 {{ c.session.room }}</ng-container> · 👥 {{ c.enrolled }} enrolled</small>
+              </div>
+              <span class="today-status" [ngClass]="todayStatus(c.subject).tone">{{ todayStatus(c.subject).label }}</span>
+              <button class="btn primary small" (click)="takeAttendance(c.subject)">Take Attendance</button>
             </div>
-            <div>
-              <span>Pending Student Reports</span>
-              <strong>{{ pendingReports }}</strong>
-              <small>{{ pendingReports ? 'Waiting for your response' : 'All caught up' }}</small>
-            </div>
+          </div>
+
+          <!-- Attendance overview (today) -->
+          <div class="panel">
+            <div class="panel-head"><h2>Today's Attendance</h2></div>
+            <ng-container *ngIf="todayTotals.expected; else noToday">
+              <div class="att-mini">
+                <div class="present"><span>Present</span><b>{{ todayTotals.present }}</b></div>
+                <div class="absent"><span>Absent</span><b>{{ todayTotals.absent }}</b></div>
+                <div class="late"><span>Late</span><b>{{ todayTotals.late }}</b></div>
+                <div><span>Completion</span><b>{{ todayTotals.percent }}%</b></div>
+              </div>
+              <div class="progress"><div [style.width.%]="todayTotals.percent"></div></div>
+              <small class="muted">{{ todayTotals.recorded }} of {{ todayTotals.expected }} student marks recorded today<ng-container *ngIf="todayTotals.excused"> · {{ todayTotals.excused }} excused</ng-container>.</small>
+            </ng-container>
+            <ng-template #noToday><p class="muted">No classes today, so there is nothing to record.</p></ng-template>
+            <button class="link-btn" (click)="go('overview')">View complete Attendance Records →</button>
           </div>
 
         </div>
 
-        <div class="overview-main">
-
-          <div class="panel">
-            <div class="panel-head">
-              <h2>My Subjects</h2>
-            </div>
-
-            <div class="subject-list">
-              <div class="subject-row" *ngFor="let c of subjectCompletion" [style.--accent]="c.subject.accent">
-                <div class="subject-main">
-                  <span class="code">{{ c.subject.code }}</span>
-                  <strong>{{ c.subject.name }}</strong>
-                  <small>{{ scheduleSummary(c.subject) }}</small>
-                  <small class="next">Next class: {{ c.nextClass }}</small>
-                </div>
-                <div class="subject-side">
-                  <span class="muted">{{ c.subject.studentUids.length }} students</span>
-                  <div class="progress"><div [style.width.%]="c.percent"></div></div>
-                  <span class="muted">{{ c.percent }}% recorded</span>
-                </div>
+        <!-- Assigned subjects -->
+        <div class="panel">
+          <div class="panel-head"><h2>My Assigned Subjects</h2><span class="muted">{{ subjects.length }} subject{{ subjects.length === 1 ? '' : 's' }}</span></div>
+          <div class="subject-cards">
+            <article class="subject-card" *ngFor="let s of subjects" [style.--accent]="s.accent" (click)="openDashSubject(s.id)">
+              <div class="sc-head">
+                <span class="code">{{ s.code }}</span>
+                <span class="today-status" [ngClass]="todayStatus(s).tone">{{ todayStatus(s).label }}</span>
               </div>
+              <h3>{{ s.name }}</h3>
+              <p class="sc-count">👥 <b>{{ s.studentUids.length }}</b> Enrolled Student{{ s.studentUids.length === 1 ? '' : 's' }}</p>
+              <ul class="sc-slots">
+                <li *ngFor="let l of slotLines(s)">🗓 {{ l.day }} | {{ l.time }}<ng-container *ngIf="l.room"> · 📍 {{ l.room }}</ng-container></li>
+                <li class="muted" *ngIf="!slotLines(s).length">No schedule set yet</li>
+              </ul>
+              <div class="sc-actions">
+                <button class="btn ghost small" (click)="$event.stopPropagation(); openDashSubject(s.id)">View Students</button>
+                <button class="btn primary small" (click)="$event.stopPropagation(); takeAttendance(s)">Take Attendance</button>
+              </div>
+            </article>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Enrolled students of one subject -->
+      <section *ngIf="section === 'dashboard' && dashSubject as s" class="fade">
+
+        <div class="panel" [style.--accent]="s.accent">
+
+          <div class="crumbs">
+            <button class="link-btn" (click)="dashSubjectId = ''">← Dashboard</button>
+            <span class="muted">/</span>
+            <span><span class="code">{{ s.code }}</span> {{ s.name }}</span>
+          </div>
+
+          <div class="records-head">
+            <div>
+              <h2>Enrolled students · {{ s.code }}</h2>
+              <p class="muted">{{ s.studentUids.length }} officially enrolled · {{ scheduleSummary(s) }}</p>
+            </div>
+            <button class="btn primary" (click)="takeAttendance(s)">Take Attendance</button>
+          </div>
+
+          <div class="records-filters">
+            <input type="search" [(ngModel)]="dashSearch" placeholder="Search student name or ID" aria-label="Search students">
+            <select [(ngModel)]="dashStatus" aria-label="Enrollment status">
+              <option value="Enrolled">Enrolled</option>
+              <option value="Dropped">Dropped</option>
+              <option value="All">All statuses</option>
+            </select>
+            <button class="btn ghost small" (click)="dashSortDesc = !dashSortDesc">Sort {{ dashSortDesc ? 'Z → A' : 'A → Z' }}</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student Full Name</th>
+                  <th>Student ID</th>
+                  <th>Email</th>
+                  <th>Status</th>
+                  <th>Attendance Summary</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of dashRows">
+                  <td><strong>{{ r.fullName }}</strong></td>
+                  <td class="mono">{{ r.studentId || '—' }}</td>
+                  <td class="rec-remarks">{{ r.email || '—' }}</td>
+                  <td>
+                    <span class="status-tag" [ngClass]="r.status === 'Enrolled' ? 'approved' : 'rejected'">{{ r.status }}</span>
+                    <small class="muted" *ngIf="r.droppedAt"> {{ r.droppedAt | date:'MMM d' }}</small>
+                  </td>
+                  <td class="nowrap">
+                    <ng-container *ngIf="r.stats.total; else noRec">
+                      <b>{{ r.stats.rate }}%</b>
+                      <small class="muted"> · P {{ r.stats.present }} · L {{ r.stats.late }} · A {{ r.stats.absent }} · E {{ r.stats.excused }}</small>
+                    </ng-container>
+                    <ng-template #noRec><span class="muted">No records yet</span></ng-template>
+                  </td>
+                  <td><button class="btn ghost small" (click)="viewStudentRecords(r)">View records</button></td>
+                </tr>
+                <tr *ngIf="!dashRows.length">
+                  <td colspan="6" class="empty-cell">{{ s.studentUids.length || dashStatus !== 'Enrolled' ? 'No students match your search or filter.' : 'No students are enrolled in ' + s.code + ' yet.' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= OVERVIEW ================= -->
+
+      <section *ngIf="section === 'overview'" class="fade">
+
+        <!-- Shared search and filters (apply to every subject) -->
+        <div class="panel records-toolbar">
+          <div class="records-head">
+            <div>
+              <h2>Student attendance records</h2>
+              <p class="muted">Every recorded class for your subjects, newest first — one container per subject.</p>
+            </div>
+            <button class="btn primary" (click)="openExport()">⬇ Export Monthly Report</button>
+          </div>
+          <div class="records-filters">
+            <input type="search" [(ngModel)]="recSearch" (ngModelChange)="onRecFilter()" placeholder="Search a student in all subjects (name or ID)" aria-label="Search student in all subjects">
+            <select [(ngModel)]="recSubject" (ngModelChange)="onRecFilter()" aria-label="Subject">
+              <option value="All">All subjects</option>
+              <option *ngFor="let s of subjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+            </select>
+            <select [(ngModel)]="recStatus" (ngModelChange)="onRecFilter()" aria-label="Status">
+              <option value="All">All statuses</option>
+              <option *ngFor="let st of statuses" [value]="st">{{ st }}</option>
+            </select>
+            <label class="rec-label">Month <input type="month" [(ngModel)]="recMonth" (ngModelChange)="onRecFilter()"></label>
+            <label class="rec-label">From <input type="date" [(ngModel)]="recFrom" (ngModelChange)="onRecFilter()"></label>
+            <label class="rec-label">To <input type="date" [(ngModel)]="recTo" (ngModelChange)="onRecFilter()"></label>
+            <button class="btn ghost small" (click)="clearRecFilters()" [disabled]="!recFiltersActive">Clear</button>
+          </div>
+        </div>
+
+        <div class="crumbs rec-crumbs" *ngIf="recSubject !== 'All' && subjectById(recSubject) as cur">
+          <span class="muted">Attendance Records</span>
+          <span class="muted">›</span>
+          <strong><span class="code" [style.--accent]="cur.accent">{{ cur.code }}</span> {{ cur.name }}</strong>
+          <button class="btn ghost small" (click)="viewAllSubjects()">← View All Subjects</button>
+        </div>
+
+        <!-- One container per subject -->
+        <div class="panel subject-records" *ngFor="let subj of recordSubjects" [style.--accent]="subj.accent">
+
+          <div class="subject-records-head">
+            <div class="grow">
+              <div class="subject-title">
+                <button type="button" class="code subject-code-link" [class.selected]="recSubject === subj.id"
+                        (click)="selectRecSubject(subj.id)" [title]="'Show only ' + subj.code + ' records'"
+                        [attr.aria-label]="'Show only ' + subj.code + ' attendance records'">{{ subj.code }}</button>
+                <button type="button" class="subject-name-link" [class.selected]="recSubject === subj.id"
+                        (click)="selectRecSubject(subj.id)" [title]="'Show only ' + subj.code + ' records'"
+                        [attr.aria-label]="'Show only ' + subj.name + ' attendance records'">{{ subj.name }}</button>
+              </div>
+              <small class="muted">{{ scheduleSummary(subj) }} · {{ subj.studentUids.length }} students · {{ totalFor(subj.id) }} records</small>
+            </div>
+            <input type="search" class="subject-search" [ngModel]="subjSearch[subj.id] || ''"
+                   (ngModelChange)="subjSearch[subj.id] = $event; subjPage[subj.id] = 1"
+                   [placeholder]="'Search a student in ' + subj.code" [attr.aria-label]="'Search a student in ' + subj.code">
+          </div>
+
+          <div class="table-wrap">
+            <table class="records-table">
+              <thead>
+                <tr>
+                  <th>Student Name</th>
+                  <th>Student ID</th>
+                  <th>Subject</th>
+                  <th>Attendance Date</th>
+                  <th>Scheduled Time</th>
+                  <th>Status</th>
+                  <th>Time In</th>
+                  <th>Remarks</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of pagedFor(subj.id)">
+                  <td><strong>{{ r.studentName }}</strong></td>
+                  <td class="mono">{{ r.studentId || '—' }}</td>
+                  <td><span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span></td>
+                  <td class="nowrap">{{ formatDate(r.record.date) }}</td>
+                  <td class="nowrap">{{ r.scheduledTime }}</td>
+                  <td><span class="status-pill" [ngClass]="r.record.status.toLowerCase()">{{ r.record.status }}</span></td>
+                  <td class="nowrap">{{ r.timeIn || '—' }}</td>
+                  <td class="rec-remarks">{{ r.remarks || '—' }}</td>
+                  <td>
+                    <button class="btn small ghost" (click)="openEdit(r)" [disabled]="!!r.lockReason" [title]="r.lockReason || 'Edit this record'">Edit</button>
+                  </td>
+                </tr>
+                <tr *ngIf="!recordsFor(subj.id).length">
+                  <td colspan="9" class="empty-cell">
+                    {{ totalFor(subj.id) ? 'No ' + subj.code + ' records match your search or filters.' : 'No attendance has been recorded for ' + subj.code + ' yet.' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pager" *ngIf="recordsFor(subj.id).length > recPageSize">
+            <span class="muted">{{ (pageFor(subj.id) - 1) * recPageSize + 1 }}–{{ (pageFor(subj.id) - 1) * recPageSize + pagedFor(subj.id).length }} of {{ recordsFor(subj.id).length }} records</span>
+            <div>
+              <button class="btn ghost small" (click)="setSubjPage(subj.id, pageFor(subj.id) - 1)" [disabled]="pageFor(subj.id) <= 1">‹ Previous</button>
+              <span class="muted">Page {{ pageFor(subj.id) }} of {{ pageCountFor(subj.id) }}</span>
+              <button class="btn ghost small" (click)="setSubjPage(subj.id, pageFor(subj.id) + 1)" [disabled]="pageFor(subj.id) >= pageCountFor(subj.id)">Next ›</button>
             </div>
           </div>
+          <p class="muted rec-count" *ngIf="recordsFor(subj.id).length && recordsFor(subj.id).length <= recPageSize">{{ recordsFor(subj.id).length }} record{{ recordsFor(subj.id).length === 1 ? '' : 's' }}</p>
 
         </div>
 
@@ -969,6 +1157,107 @@
     </div>
 
   </form>
+</div>
+
+<!-- ================= EDIT ATTENDANCE RECORD ================= -->
+
+<div class="overlay" *ngIf="editRow as r" (click)="closeEdit()">
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeEdit()" aria-label="Close">×</button>
+    <span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span>
+    <h2>Edit attendance record</h2>
+    <p class="modal-sub">{{ r.studentName }} · {{ r.studentId || 'no Student ID' }}</p>
+
+    <dl class="details">
+      <div><dt>Subject</dt><dd>{{ r.subject.code }} — {{ r.subject.name }}</dd></div>
+      <div><dt>Date &amp; time</dt><dd>{{ formatDate(r.record.date) }} · {{ r.scheduledTime }}</dd></div>
+      <div><dt>Original status</dt><dd><span class="status-pill" [ngClass]="r.record.status.toLowerCase()">{{ r.record.status }}</span></dd></div>
+    </dl>
+
+    <div class="field">
+      <label for="editStatus">New status</label>
+      <select id="editStatus" [(ngModel)]="editStatus">
+        <option *ngFor="let st of statuses" [value]="st">{{ st }}</option>
+      </select>
+      <small class="error" *ngIf="editSubmitted && editErrors.status">{{ editErrors.status }}</small>
+    </div>
+
+    <div class="field" *ngIf="editStatus === 'Late'">
+      <label for="editArrival">Time in (arrival)</label>
+      <input id="editArrival" type="time" [(ngModel)]="editArrival">
+      <small class="hint" *ngIf="r.sessionStart && r.sessionEnd">Class {{ r.scheduledTime }}. Late needs at least {{ policy.lateThresholdPercent }}% of the class time.</small>
+      <small class="error" *ngIf="editSubmitted && editErrors.arrival">{{ editErrors.arrival }}</small>
+    </div>
+
+    <div class="field" *ngIf="editStatus === 'Excused'">
+      <label for="editExcuse">Excuse reason</label>
+      <select id="editExcuse" [(ngModel)]="editExcuse">
+        <option value="">— Select —</option>
+        <option *ngFor="let o of reasonOptions" [value]="o">{{ o }}</option>
+      </select>
+      <input *ngIf="editExcuse === 'Other'" [(ngModel)]="editExcuseOther" maxlength="120" placeholder="Describe the reason">
+      <small class="error" *ngIf="editSubmitted && editErrors.excuse">{{ editErrors.excuse }}</small>
+    </div>
+
+    <div class="field">
+      <label for="editReason">Reason for correction (required, saved in the audit trail and sent to the student)</label>
+      <textarea id="editReason" rows="3" maxlength="400" [(ngModel)]="editReason" placeholder="e.g. Student report verified with the class sheet."></textarea>
+      <small class="error" *ngIf="editSubmitted && editErrors.reason">{{ editErrors.reason }}</small>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeEdit()" [disabled]="editSaving">Cancel</button>
+      <button class="btn primary" (click)="saveEdit()" [disabled]="editSaving">
+        <span class="spinner" *ngIf="editSaving"></span>
+        {{ editSaving ? 'Saving…' : 'Save Changes' }}
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================= EXPORT MONTHLY REPORT ================= -->
+
+<div class="overlay" *ngIf="exportOpen" (click)="closeExport()">
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+
+    <button class="close-btn" (click)="closeExport()" aria-label="Close">×</button>
+    <h2>Export Monthly Report</h2>
+    <p class="modal-sub">A PDF summary of one month: counts, percentages, daily and weekly analytics. It downloads to your device and is submitted to the administrator automatically. The records table is not affected.</p>
+
+    <div class="field">
+      <label for="exportMonth">Month and year</label>
+      <input id="exportMonth" type="month" [(ngModel)]="exportMonth" (ngModelChange)="exportError = ''">
+    </div>
+
+    <div class="field">
+      <label for="exportSubject">Subject</label>
+      <select id="exportSubject" [(ngModel)]="exportSubject" (ngModelChange)="onExportScopeChange(); exportError = ''">
+        <option value="All">All my subjects</option>
+        <option *ngFor="let s of subjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="exportStudent">Student</label>
+      <select id="exportStudent" [(ngModel)]="exportStudent" (ngModelChange)="exportError = ''">
+        <option value="All">All students</option>
+        <option *ngFor="let st of exportStudents" [value]="st.uid">{{ st.fullName }}{{ st.studentId ? ' (' + st.studentId + ')' : '' }}</option>
+      </select>
+    </div>
+
+    <p class="export-error" *ngIf="exportError">{{ exportError }}</p>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeExport()" [disabled]="exporting">Cancel</button>
+      <button class="btn primary" (click)="runExport()" [disabled]="exporting">
+        <span class="spinner" *ngIf="exporting"></span>
+        {{ exporting ? 'Exporting…' : 'Download & Submit' }}
+      </button>
+    </div>
+
+  </div>
 </div>
 
 <!-- ================= REVIEW MODAL ================= -->

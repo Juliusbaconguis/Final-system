@@ -20,6 +20,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   where,
@@ -37,7 +38,7 @@ import {
 // A separate Firebase app instance creates new teacher logins, so the
 // administrator's own session is never replaced by the new account.
 import { initializeApp as initFirebaseApp, deleteApp } from 'firebase/app';
-import { getAuth as getAppAuth, createUserWithEmailAndPassword, signOut as signOutApp } from 'firebase/auth';
+import { getAuth as getAppAuth, createUserWithEmailAndPassword, signOut as signOutApp, deleteUser } from 'firebase/auth';
 
 import { environment } from '../../../../environments/environment';
 
@@ -78,7 +79,7 @@ import {
   toAuditEntry
 } from '../../../shared/attendance';
 
-type Section = 'dashboard' | 'subjects' | 'assignments' | 'schedules' | 'enrollment' | 'notifications' | 'chat' | 'audit';
+type Section = 'dashboard' | 'subjects' | 'assignments' | 'schedules' | 'enrollment' | 'notifications' | 'chat' | 'audit' | 'teacherReports' | 'students';
 
 interface SlotRow {
   subject: SubjectDoc;
@@ -136,7 +137,24 @@ interface Student {
   fullName: string;
   studentId: string;
   yearLevel: string;
+  email: string;
+  status: string;
+  passwordChanged: boolean;
+  mustChangePassword: boolean;
+  createdAt: Date | null;
 }
+
+interface StudentForm {
+  studentId: string;
+  fullName: string;
+  email: string;
+  subjectIds: string[];
+}
+
+// Temporary first password for students added by the administrator; the
+// student must replace it at their first login (mustChangePassword).
+const NEW_STUDENT_PASSWORD = '123456';
+const NEW_STUDENT_DAYS = 7;
 
 interface Activity {
   id: string;
@@ -149,6 +167,23 @@ interface Activity {
   chatId: string;
   // Correction activity links to its request.
   reportId: string;
+  // Monthly report activity links to the submitted report.
+  monthlyReportId: string;
+}
+
+// monthlyReports/{teacherUid_month_subject_student}: submitted by teachers.
+interface TeacherMonthlyReport {
+  id: string;
+  teacherName: string;
+  month: string;
+  monthLabel: string;
+  scopeLabel: string;
+  studentName: string;
+  rate: number | null;
+  totals: { expected: number; present: number; late: number; absent: number; excused: number; notRecorded: number };
+  fileName: string;
+  pdfData: string;
+  submittedAt: Date | null;
 }
 
 // attendanceReports, as the Attendance Audit Trail shows them.
@@ -330,6 +365,18 @@ export class AdminConsole implements OnInit, OnDestroy {
   policyForm: AttendancePolicy = { ...DEFAULT_POLICY };
   policySaved = false;
 
+  // ---------- student management ----------
+  smSearch = '';
+  studentForm: StudentForm | null = null;
+  studentFormSubmitted = false;
+  studentSaving = false;
+  studentDetail: Student | null = null;
+
+  // ---------- teacher monthly reports ----------
+  monthlyReports: TeacherMonthlyReport[] = [];
+  mrSearch = '';
+  mrMonth = '';
+
   // ---------- attendance audit trail ----------
   readonly attendanceStatuses = ATTENDANCE_STATUSES;
   readonly requestStatuses: string[] = REPORT_STATUSES;
@@ -447,8 +494,42 @@ export class AdminConsole implements OnInit, OnDestroy {
     this.listen('students', query(collection(this.firestore, 'users'), where('accountType', '==', 'student')), (docs) => {
       this.students = docs.map((d) => {
         const s: any = d.data();
-        return { uid: d.id, fullName: s.fullName || 'Unnamed student', studentId: s.studentId || s.username || '', yearLevel: s.yearLevel || '' };
+        return {
+          uid: d.id,
+          fullName: s.fullName || 'Unnamed student',
+          studentId: s.studentId || s.username || '',
+          yearLevel: s.yearLevel || '',
+          email: s.email || '',
+          status: s.status || 'active',
+          passwordChanged: s.passwordChanged === true,
+          mustChangePassword: s.mustChangePassword === true,
+          createdAt: s.createdAt?.toDate?.() ?? null
+        };
       }).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    });
+
+    // Monthly attendance reports submitted by teachers.
+    this.listen('monthlyReports', query(collection(this.firestore, 'monthlyReports'), orderBy('submittedAt', 'desc')), (docs) => {
+      this.monthlyReports = docs.map((d) => {
+        const r: any = d.data();
+        const t = r.totals || {};
+        return {
+          id: d.id,
+          teacherName: r.teacherName || 'Teacher',
+          month: r.month || '',
+          monthLabel: r.monthLabel || r.month || '',
+          scopeLabel: r.scopeLabel || '',
+          studentName: r.studentName || '',
+          rate: typeof r.rate === 'number' ? r.rate : null,
+          totals: {
+            expected: t.expected || 0, present: t.present || 0, late: t.late || 0,
+            absent: t.absent || 0, excused: t.excused || 0, notRecorded: t.notRecorded || 0
+          },
+          fileName: r.fileName || 'monthly-report.pdf',
+          pdfData: r.pdfData || '',
+          submittedAt: r.submittedAt?.toDate?.() ?? null
+        };
+      });
     });
 
     // Confirmed drops (enrollment history; never deleted).
@@ -527,7 +608,8 @@ export class AdminConsole implements OnInit, OnDestroy {
           createdAt: a.createdAt?.toDate?.() ?? null,
           readBy: Array.isArray(a.readBy) ? a.readBy : [],
           chatId: a.chatId || '',
-          reportId: a.reportId || ''
+          reportId: a.reportId || '',
+          monthlyReportId: a.monthlyReportId || ''
         };
       });
     });
@@ -1564,6 +1646,32 @@ export class AdminConsole implements OnInit, OnDestroy {
               studentUids: [...this.enrollDraft].sort(),
               updatedAt: serverTimestamp()
             });
+            // Tell the subject's teacher about each change (one notice per student).
+            if (subject.teacherUid) {
+              const nameOf = (uid: string) => this.students.find((x) => x.uid === uid);
+              for (const uid of [...this.enrollDraft].filter((u) => !before.has(u))) {
+                const st = nameOf(uid);
+                batch.set(doc(this.firestore, 'notifications', `enroll_${subject.id}_${uid}`), {
+                  type: 'studentAdded', targetUid: subject.teacherUid, targetRole: 'teacher',
+                  subjectId: subject.id, subjectCode: subject.code, subjectName: subject.name,
+                  studentUid: uid, studentName: st?.fullName || 'A student', studentId: st?.studentId || '',
+                  title: 'New Student Enrolled',
+                  message: `${st?.fullName || 'A student'}${st?.studentId ? ' (' + st.studentId + ')' : ''} has been enrolled in ${subject.code} — ${subject.name}.`,
+                  read: false, createdAt: serverTimestamp(), createdBy: this.uid
+                });
+              }
+              for (const uid of [...before].filter((u) => !this.enrollDraft.has(u))) {
+                const st = nameOf(uid);
+                batch.set(doc(this.firestore, 'notifications', `unenroll_${subject.id}_${uid}`), {
+                  type: 'studentDropped', targetUid: subject.teacherUid, targetRole: 'teacher',
+                  subjectId: subject.id, subjectCode: subject.code, subjectName: subject.name,
+                  studentUid: uid, studentName: st?.fullName || 'A student', studentId: st?.studentId || '',
+                  title: `Student removed · ${subject.code}`,
+                  message: `${st?.fullName || 'A student'}${st?.studentId ? ' (' + st.studentId + ')' : ''} was removed from ${subject.code} — ${subject.name}. Their earlier attendance records are kept.`,
+                  read: false, createdAt: serverTimestamp(), createdBy: this.uid
+                });
+              }
+            }
             this.logActivity(batch, 'enrollment', `${subject.code}: ${added} enrolled, ${removed} removed (${this.enrollDraft.size} total).`);
             await batch.commit();
           });
@@ -1773,6 +1881,189 @@ export class AdminConsole implements OnInit, OnDestroy {
     unread.forEach((a) => (a.readBy = [...a.readBy, this.uid]));
 
     this.markActivityRead(unread.map((a) => a.id));
+  }
+
+  // ================= STUDENT MANAGEMENT =================
+
+  get managedStudents(): Student[] {
+    const q = this.smSearch.trim().toLowerCase();
+    return this.students
+      .filter((s) => !q || s.studentId.toLowerCase().includes(q) || s.fullName.toLowerCase().includes(q))
+      .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) || a.fullName.localeCompare(b.fullName));
+  }
+
+  isNewStudent(s: Student): boolean {
+    return !!s.createdAt && Date.now() - s.createdAt.getTime() < NEW_STUDENT_DAYS * 24 * 60 * 60 * 1000;
+  }
+
+  get newStudentCount(): number {
+    return this.students.filter((s) => this.isNewStudent(s)).length;
+  }
+
+  subjectsOf(s: Student): SubjectDoc[] {
+    return this.subjects.filter((x) => x.studentUids.includes(s.uid));
+  }
+
+  openAddStudent(): void {
+    this.studentForm = { studentId: '', fullName: '', email: '', subjectIds: [] };
+    this.studentFormSubmitted = false;
+  }
+
+  closeAddStudent(): void {
+    if (this.studentSaving) return;
+    this.studentForm = null;
+  }
+
+  toggleFormSubject(id: string): void {
+    const f = this.studentForm;
+    if (!f) return;
+    f.subjectIds = f.subjectIds.includes(id) ? f.subjectIds.filter((x) => x !== id) : [...f.subjectIds, id];
+  }
+
+  get studentFormErrors(): { studentId?: string; fullName?: string; email?: string } {
+    const f = this.studentForm;
+    const errors: { studentId?: string; fullName?: string; email?: string } = {};
+    if (!f) return errors;
+    const id = f.studentId.trim();
+    const email = f.email.trim().toLowerCase();
+    if (!id) errors.studentId = 'Enter the Student ID Number.';
+    else if (!/^[A-Za-z0-9-]{4,20}$/.test(id)) errors.studentId = 'Use 4–20 letters, numbers or dashes (e.g. 2026-001).';
+    else if (this.students.some((s) => s.studentId.toLowerCase() === id.toLowerCase())) errors.studentId = 'This Student ID Number is already registered.';
+    if (f.fullName.trim().length < 3) errors.fullName = 'Enter the student\'s full name.';
+    if (!email) errors.email = 'Enter the student\'s email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errors.email = 'Enter a valid email address.';
+    else if (this.students.some((s) => s.email.toLowerCase() === email)) errors.email = 'This email is already linked to another student account.';
+    return errors;
+  }
+
+  // Creates the Firebase Authentication login (separate app instance, so the
+  // administrator stays signed in), then the users/{uid} profile, enrollment,
+  // teacher notifications and activity log in one batch. If the batch fails
+  // the new login is deleted again, so no half-created account remains.
+  async saveStudent(): Promise<void> {
+
+    const f = this.studentForm;
+    this.studentFormSubmitted = true;
+    if (!f || this.studentSaving || Object.keys(this.studentFormErrors).length) return;
+
+    this.studentSaving = true;
+    const studentId = f.studentId.trim();
+    const fullName = f.fullName.trim().replace(/\s+/g, ' ');
+    const email = f.email.trim().toLowerCase();
+    const subjects = f.subjectIds.map((id) => this.subjectById(id)).filter((s): s is SubjectDoc => !!s);
+    const [firstName, ...rest] = fullName.split(' ');
+
+    try {
+
+      // Re-check against the database (not just this page's list).
+      const [byId, byEmail] = await runInInjectionContext(this.injector, () => Promise.all([
+        getDocs(query(collection(this.firestore, 'users'), where('studentId', '==', studentId))),
+        getDocs(query(collection(this.firestore, 'users'), where('email', '==', email)))
+      ]));
+      if (!byId.empty) throw { code: 'app/id-taken' };
+      if (!byEmail.empty) throw { code: 'auth/email-already-in-use' };
+
+      const signupApp = initFirebaseApp(environment.firebase, `student-signup-${Date.now()}`);
+      const signupAuth = getAppAuth(signupApp);
+
+      try {
+
+        const credential = await createUserWithEmailAndPassword(signupAuth, email, NEW_STUDENT_PASSWORD);
+        const uid = credential.user.uid;
+
+        try {
+          await runInInjectionContext(this.injector, async () => {
+            const batch = writeBatch(this.firestore);
+            batch.set(doc(this.firestore, 'users', uid), {
+              uid,
+              studentId,
+              username: studentId,
+              email,
+              firstName,
+              lastName: rest.join(' '),
+              fullName,
+              gender: '',
+              zone: '',
+              yearLevel: '',
+              role: 'resident',
+              accountType: 'student',
+              status: 'active',
+              adminId: '',
+              photoURL: '',
+              passwordChanged: false,
+              mustChangePassword: true,
+              createdAt: serverTimestamp(),
+              createdBy: this.uid
+            });
+            for (const s of subjects) {
+              batch.update(doc(this.firestore, 'subjects', s.id), { studentUids: arrayUnion(uid), updatedAt: serverTimestamp() });
+              if (s.teacherUid) {
+                batch.set(doc(this.firestore, 'notifications', `newstudent_${uid}_${s.id}`), {
+                  type: 'studentAdded',
+                  targetUid: s.teacherUid,
+                  targetRole: 'teacher',
+                  subjectId: s.id,
+                  subjectCode: s.code,
+                  subjectName: s.name,
+                  studentUid: uid,
+                  studentName: fullName,
+                  studentId,
+                  title: 'New Student Added',
+                  message: `${fullName} has been added to your student records for ${s.code} — ${s.name}. Student ID: ${studentId}`,
+                  read: false,
+                  createdAt: serverTimestamp(),
+                  createdBy: this.uid
+                });
+              }
+            }
+            this.logActivity(batch, 'enrollment', `Added student ${fullName} (${studentId})${subjects.length ? ' and enrolled in ' + subjects.map((s) => s.code).join(', ') : ''}.`);
+            await batch.commit();
+          });
+        } catch (error) {
+          // Roll back the login so the same email can be used again.
+          try { await deleteUser(credential.user); } catch (cleanup) { console.error('ROLLBACK ERROR:', cleanup); }
+          throw { code: 'app/save-failed', cause: error };
+        }
+
+        await signOutApp(signupAuth);
+
+      } finally {
+        await deleteApp(signupApp);
+      }
+
+      this.zone.run(() => {
+        this.studentSaving = false;
+        this.studentForm = null;
+        this.toast(`${fullName} was added. They can log in with Student ID ${studentId} and the temporary password ${NEW_STUDENT_PASSWORD}.` +
+          (subjects.length ? ' Their teachers were notified.' : ''), 'success');
+      });
+
+    } catch (error: any) {
+      console.error('ADD STUDENT ERROR:', error?.cause ?? error);
+      const code = error?.code || '';
+      this.zone.run(() => {
+        this.studentSaving = false;
+        this.toast(
+          code === 'app/id-taken' ? 'This Student ID Number is already registered.'
+            : code === 'auth/email-already-in-use' ? 'This email address is already in use by another account.'
+            : code === 'auth/invalid-email' ? 'That email address is not valid.'
+            : code === 'auth/network-request-failed' ? 'Network error — the student was not added. Please try again.'
+            : code === 'app/save-failed' ? 'The student record could not be saved, so the account was not created. Please try again.'
+            : 'Could not create the student account. Nothing was saved — please try again.',
+          'error'
+        );
+      });
+    }
+
+  }
+
+  // ================= TEACHER MONTHLY REPORTS =================
+
+  get filteredMonthlyReports(): TeacherMonthlyReport[] {
+    const q = this.mrSearch.trim().toLowerCase();
+    return this.monthlyReports.filter((r) =>
+      (!q || r.teacherName.toLowerCase().includes(q) || r.scopeLabel.toLowerCase().includes(q) || r.studentName.toLowerCase().includes(q)) &&
+      (!this.mrMonth || r.month === this.mrMonth));
   }
 
   // ================= ATTENDANCE AUDIT TRAIL =================
@@ -2184,6 +2475,11 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   // Clicking chat activity in the bell opens that conversation.
   openActivity(a: Activity): void {
+    if (a.monthlyReportId) {
+      this.closeBell();
+      this.go('teacherReports');
+      return;
+    }
     if (a.reportId) {
       this.closeBell();
       this.go('audit');
@@ -2295,7 +2591,7 @@ export class AdminConsole implements OnInit, OnDestroy {
   }
 
   activityIcon(type: string): string {
-    return type === 'assignment' ? '👩‍🏫' : type === 'enrollment' ? '🎓' : type === 'subject' ? '📘' : type === 'schedule' ? '🗓️' : type === 'chat' ? '💬' : type === 'correction' ? '🛠️' : '🔔';
+    return type === 'assignment' ? '👩‍🏫' : type === 'enrollment' ? '🎓' : type === 'subject' ? '📘' : type === 'schedule' ? '🗓️' : type === 'chat' ? '💬' : type === 'correction' ? '🛠️' : type === 'monthlyReport' ? '📄' : '🔔';
   }
 
 }

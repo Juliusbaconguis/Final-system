@@ -102,9 +102,16 @@ service cloud.firestore {
       // A new account may only create its own record, and only as a student.
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'resident';
+      // Administrators add students (for a login they just created).
+      allow create: if isAdmin() && request.resource.data.uid == uid
+        && request.resource.data.role == 'resident'
+        && request.resource.data.accountType == 'student'
+        && request.resource.data.studentId is string && request.resource.data.studentId.size() > 0
+        && request.resource.data.email is string;
       // Students: their own photo, email and password flag — never role, Student ID or name.
       allow update: if signedIn() && request.auth.uid == uid
-        && onlyChanges(['photoURL', 'email', 'passwordChanged', 'passwordUpdatedAt']);
+        && onlyChanges(['photoURL', 'email', 'passwordChanged', 'passwordUpdatedAt', 'mustChangePassword'])
+        && request.resource.data.get('mustChangePassword', false) == false;
       allow update: if isAdmin() && onlyChanges(['yearLevel']);
       allow delete: if false;
     }
@@ -246,7 +253,7 @@ service cloud.firestore {
         && request.resource.data.targetUid == chat(request.resource.data.chatId).studentUid;
       // Administrator decisions on correction requests.
       allow create, update: if isAdmin()
-        && request.resource.data.type in ['reportResponse', 'reportResolved', 'studentDropped', 'enrollmentDropped']
+        && request.resource.data.type in ['reportResponse', 'reportResolved', 'studentDropped', 'enrollmentDropped', 'studentAdded']
         && request.resource.data.createdBy == request.auth.uid;
       // A student's report (or follow-up on it) notifies the subject's assigned teacher.
       allow create: if signedIn()
@@ -294,10 +301,27 @@ service cloud.firestore {
                : '')
         && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.status == request.resource.data.correctedStatus
         && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.lastCorrectionId == auditId
-        // Tied to the student's request.
-        && getAfter(/databases/$(database)/documents/attendanceReports/$(request.resource.data.reportId)).data.auditId == auditId
-        && getAfter(/databases/$(database)/documents/attendanceReports/$(request.resource.data.reportId)).data.uid == request.resource.data.studentUid;
+        // Tied to the student's request, or a direct teacher edit from the
+        // records page (no request; the editor is the requester).
+        && (request.resource.data.reportId == ''
+              ? request.resource.data.requestedBy == request.auth.uid
+              : (getAfter(/databases/$(database)/documents/attendanceReports/$(request.resource.data.reportId)).data.auditId == auditId
+                 && getAfter(/databases/$(database)/documents/attendanceReports/$(request.resource.data.reportId)).data.uid == request.resource.data.studentUid));
       allow update, delete: if false;
+    }
+
+    // ---------- monthlyReports ----------
+    // A teacher's exported monthly summary (PDF included). One per teacher,
+    // month and scope (fixed ID), so exporting again replaces it.
+    match /monthlyReports/{reportId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.teacherUid == request.auth.uid);
+      allow create, update: if isTeacher()
+        && request.resource.data.teacherUid == request.auth.uid
+        && reportId.matches(request.auth.uid + '_.+')
+        && (resource == null || resource.data.teacherUid == request.auth.uid)
+        && (request.resource.data.subjectId == '' || subject(request.resource.data.subjectId).teacherUid == request.auth.uid)
+        && request.resource.data.submittedAt == request.time;
+      allow delete: if false;
     }
 
     // ---------- settings/attendancePolicy ----------
@@ -384,6 +408,10 @@ service cloud.firestore {
         && request.resource.data.actorUid == request.auth.uid
         && (chat(request.resource.data.chatId).studentUid == request.auth.uid
             || chat(request.resource.data.chatId).teacherUid == request.auth.uid);
+      // A teacher submitting a monthly report (written in the same batch).
+      allow create: if isTeacher() && request.resource.data.type == 'monthlyReport'
+        && request.resource.data.actorUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/monthlyReports/$(request.resource.data.monthlyReportId)).data.teacherUid == request.auth.uid;
       // A teacher forwarding a correction request to the administrators.
       allow create: if isTeacher() && request.resource.data.type == 'correction'
         && request.resource.data.actorUid == request.auth.uid

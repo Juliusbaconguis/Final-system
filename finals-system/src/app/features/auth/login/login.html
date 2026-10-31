@@ -101,13 +101,15 @@
       <button type="button" class="modal-close" (click)="closeForgot()" aria-label="Close">×</button>
 
       <h3>Recover Account</h3>
-      <p class="modal-sub">Enter the Gmail linked to your account and we'll email you a reset link.</p>
+      <p class="modal-sub">Enter your Student ID Number or the email registered to your account, and we'll email you a reset link.</p>
 
       <div class="input-wrap plain">
         <input
           [(ngModel)]="forgotEmail"
-          type="email"
-          placeholder="Enter your Gmail">
+          type="text"
+          autocomplete="username"
+          placeholder="Student ID Number or registered email"
+          (keydown.enter)="checkAccount()">
       </div>
 
       <button type="button"
@@ -142,7 +144,7 @@
           </p>
 
           <small>
-            {{ foundAccount.email }}
+            {{ maskEmail(foundAccount.email) }}
           </small>
 
         </div>
@@ -150,7 +152,7 @@
       </div>
 
       <p class="hint" *ngIf="foundAccount">
-        Click this account to send password reset link.
+        Click this account to send a password reset link to its registered email.
       </p>
 
       <button type="button"
@@ -259,7 +261,7 @@
       </label>
 
       <div class="modal-actions">
-        <button type="button" class="btn ghost" (click)="closeReset()" [disabled]="resetSubmitting">
+        <button type="button" class="btn ghost" *ngIf="!(resetMode === 'firstLogin' && resetForced)" (click)="closeReset()" [disabled]="resetSubmitting">
           {{ resetMode === 'firstLogin' ? 'Later' : 'Cancel' }}
         </button>
         <button type="submit" class="btn primary" [disabled]="resetSubmitting">

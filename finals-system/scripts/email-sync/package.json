@@ -1,0 +1,9 @@
+{
+  "name": "student-email-sync",
+  "private": true,
+  "description": "One-off admin tool: sets the registered email of specific student accounts (Firebase Auth + Firestore). Separate from the app's packages.",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^14.5.0"
+  }
+}

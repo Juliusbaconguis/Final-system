@@ -41,6 +41,11 @@
         Class Schedules
         <span class="nav-badge" *ngIf="unscheduledSubjects.length">{{ unscheduledSubjects.length }}</span>
       </button>
+      <button [class.active]="section === 'students'" (click)="go('students')">
+        <svg viewBox="0 0 24 24"><path d="M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4ZM6 10V7H4v3H1v2h3v3h2v-3h3v-2H6Z"/></svg>
+        Student Management
+        <span class="nav-badge" *ngIf="newStudentCount">{{ newStudentCount }}</span>
+      </button>
       <button [class.active]="section === 'enrollment'" (click)="go('enrollment')">
         <svg viewBox="0 0 24 24"><path d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3Zm-7 9.2V16c0 1.7 3.1 4 7 4s7-2.3 7-4v-3.8l-7 3.8-7-3.8Z"/></svg>
         Student Enrollment
@@ -49,6 +54,10 @@
         <svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.1 3.4 9.8 8 11 4.6-1.2 8-5.9 8-11V5l-8-3Zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6Z"/></svg>
         Attendance Audit Trail
         <span class="nav-badge" *ngIf="forwardedCount">{{ forwardedCount }}</span>
+      </button>
+      <button [class.active]="section === 'teacherReports'" (click)="go('teacherReports')">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13ZM8 13h8v2H8v-2Zm0 4h5v2H8v-2Z"/></svg>
+        Teacher Reports
       </button>
       <button [class.active]="section === 'chat'" (click)="go('chat')">
         <svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Zm3 5v2h10V9H7Zm0 4v2h7v-2H7Z"/></svg>
@@ -75,7 +84,9 @@
           <ng-container *ngSwitchCase="'assignments'">Teacher Assignments</ng-container>
           <ng-container *ngSwitchCase="'schedules'">Class Schedules</ng-container>
           <ng-container *ngSwitchCase="'enrollment'">Student Enrollment</ng-container>
+          <ng-container *ngSwitchCase="'students'">Student Management</ng-container>
           <ng-container *ngSwitchCase="'audit'">Attendance Audit Trail</ng-container>
+          <ng-container *ngSwitchCase="'teacherReports'">Teacher Reports</ng-container>
           <ng-container *ngSwitchCase="'chat'">Chat Support</ng-container>
           <ng-container *ngSwitchCase="'notifications'">Notifications</ng-container>
         </h1>
@@ -108,7 +119,7 @@
 
             <div class="notif-list">
               <div class="notif-item" *ngFor="let a of activity.slice(0, 10)" [class.fresh]="freshIds.has(a.id)" [ngClass]="a.type"
-                   [class.clickable]="!!a.chatId || !!a.reportId" (click)="openActivity(a)">
+                   [class.clickable]="!!a.chatId || !!a.reportId || !!a.monthlyReportId" (click)="openActivity(a)">
                 <span class="notif-icon">{{ activityIcon(a.type) }}</span>
                 <div class="notif-body">
                   <p>{{ a.message }}</p>
@@ -565,6 +576,119 @@
 
       </section>
 
+      <!-- ================= STUDENT MANAGEMENT ================= -->
+
+      <section *ngIf="section === 'students'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <input type="search" class="sm-search" [(ngModel)]="smSearch" placeholder="Search by Student ID or full name" aria-label="Search students">
+            <div class="toolbar-actions">
+              <span class="muted">{{ students.length }} students<ng-container *ngIf="newStudentCount"> · {{ newStudentCount }} new this week</ng-container></span>
+              <button class="btn primary" (click)="openAddStudent()">+ Add Student</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Student ID</th>
+                  <th>Email</th>
+                  <th>Subjects</th>
+                  <th>Password</th>
+                  <th>Added</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let st of managedStudents" [class.sm-new]="isNewStudent(st)">
+                  <td>
+                    <div class="who">
+                      <span class="mini-avatar">{{ st.fullName.charAt(0) }}</span>
+                      <strong>{{ st.fullName }}</strong>
+                      <span class="badge published" *ngIf="isNewStudent(st)">New</span>
+                    </div>
+                  </td>
+                  <td class="mono">{{ st.studentId || '—' }}</td>
+                  <td class="au-wrap">{{ st.email || '—' }}</td>
+                  <td>
+                    <ng-container *ngFor="let s of subjectsOf(st); let last = last">{{ s.code }}{{ last ? '' : ', ' }}</ng-container>
+                    <span class="muted" *ngIf="!subjectsOf(st).length">Not enrolled</span>
+                  </td>
+                  <td>
+                    <span class="badge draft" *ngIf="st.mustChangePassword && !st.passwordChanged">Temporary</span>
+                    <span class="badge published" *ngIf="st.passwordChanged">Changed</span>
+                    <span class="muted" *ngIf="!st.mustChangePassword && !st.passwordChanged">Initial</span>
+                  </td>
+                  <td class="nowrap">{{ st.createdAt ? (st.createdAt | date:'MMM d, y') : '—' }}</td>
+                  <td><button class="btn ghost small" (click)="studentDetail = st">View</button></td>
+                </tr>
+                <tr *ngIf="!managedStudents.length">
+                  <td colspan="7" class="empty-cell">{{ students.length ? 'No students match your search.' : 'No students yet. Use + Add Student.' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ================= TEACHER REPORTS ================= -->
+
+      <section *ngIf="section === 'teacherReports'" class="fade">
+
+        <div class="panel">
+
+          <div class="toolbar">
+            <p class="intro mr-intro">Monthly attendance reports submitted by teachers from Export Monthly Report. Exporting the same month and scope again replaces the earlier copy.</p>
+          </div>
+
+          <div class="au-filters">
+            <input type="search" [(ngModel)]="mrSearch" placeholder="Search teacher, subject or student" aria-label="Search reports">
+            <label class="au-date">Month <input type="month" [(ngModel)]="mrMonth"></label>
+            <button class="btn ghost small" (click)="mrSearch = ''; mrMonth = ''" [disabled]="!mrSearch && !mrMonth">Clear</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>Teacher</th>
+                  <th>Subject / scope</th>
+                  <th>Student</th>
+                  <th>Present · Late · Absent · Excused</th>
+                  <th>Rate</th>
+                  <th>Submitted</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of filteredMonthlyReports">
+                  <td class="nowrap"><strong>{{ r.monthLabel }}</strong></td>
+                  <td>{{ r.teacherName }}</td>
+                  <td class="au-wrap">{{ r.scopeLabel }}</td>
+                  <td>{{ r.studentName || 'All students' }}</td>
+                  <td class="nowrap mono">{{ r.totals.present }} · {{ r.totals.late }} · {{ r.totals.absent }} · {{ r.totals.excused }}<small class="au-sub" *ngIf="r.totals.notRecorded">{{ r.totals.notRecorded }} not recorded</small></td>
+                  <td><strong>{{ r.rate === null ? '—' : r.rate + '%' }}</strong></td>
+                  <td class="nowrap">{{ r.submittedAt ? (r.submittedAt | date:'MMM d, y h:mm a') : 'saving…' }}</td>
+                  <td><a class="btn small primary" *ngIf="r.pdfData" [href]="r.pdfData" [download]="r.fileName">Download PDF</a></td>
+                </tr>
+                <tr *ngIf="!filteredMonthlyReports.length">
+                  <td colspan="8" class="empty-cell">{{ monthlyReports.length ? 'No reports match these filters.' : 'No monthly reports have been submitted yet.' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
       <!-- ================= ATTENDANCE AUDIT TRAIL ================= -->
 
       <section *ngIf="section === 'audit'" class="fade">
@@ -823,11 +947,12 @@
                 <option value="schedule">Schedules</option>
                 <option value="chat">Chat Support</option>
                 <option value="correction">Attendance corrections</option>
+                <option value="monthlyReport">Monthly reports</option>
               </select>
               <input type="search" [(ngModel)]="activitySearch" placeholder="Search activity">
             </div>
             <div class="empty" *ngIf="!filteredActivity.length">No activity found.</div>
-            <div class="activity" *ngFor="let a of filteredActivity" [class.clickable]="!!a.chatId || !!a.reportId" (click)="openActivity(a)">
+            <div class="activity" *ngFor="let a of filteredActivity" [class.clickable]="!!a.chatId || !!a.reportId || !!a.monthlyReportId" (click)="openActivity(a)">
               <span class="act-icon">{{ activityIcon(a.type) }}</span>
               <div>
                 <p>{{ a.message }}</p>
@@ -1039,6 +1164,81 @@
         <span class="spinner" *ngIf="confirmBusy"></span>
         {{ c.confirmLabel }}
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= ADD STUDENT ================= -->
+
+<div class="overlay" *ngIf="studentForm as f" (click)="closeAddStudent()">
+  <form class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (ngSubmit)="saveStudent()" novalidate>
+
+    <button type="button" class="close-btn" (click)="closeAddStudent()" aria-label="Close">×</button>
+    <h2>Add Student</h2>
+    <p class="muted">Creates the student's login automatically. They sign in at Student Login with their Student ID Number and the temporary password <b>123456</b>, then must set a new password.</p>
+
+    <div class="field">
+      <label for="sId">Student ID Number</label>
+      <input id="sId" name="studentId" [(ngModel)]="f.studentId" maxlength="20" placeholder="e.g. 2026-001" autocomplete="off">
+      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.studentId">{{ studentFormErrors.studentId }}</small>
+    </div>
+
+    <div class="field">
+      <label for="sName">Student Full Name</label>
+      <input id="sName" name="fullName" [(ngModel)]="f.fullName" maxlength="80" placeholder="e.g. Juan Dela Cruz">
+      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.fullName">{{ studentFormErrors.fullName }}</small>
+    </div>
+
+    <div class="field">
+      <label for="sEmail">Student Email Address</label>
+      <input id="sEmail" name="email" type="email" [(ngModel)]="f.email" maxlength="120" placeholder="student@gmail.com" autocomplete="off">
+      <small class="hint">Used for Forgot Password, so it must be the student's real email.</small>
+      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.email">{{ studentFormErrors.email }}</small>
+    </div>
+
+    <div class="field">
+      <label>Enroll in subjects (optional)</label>
+      <div class="sm-subjects">
+        <label class="check" *ngFor="let s of activeSubjects">
+          <input type="checkbox" [checked]="f.subjectIds.includes(s.id)" (change)="toggleFormSubject(s.id)">
+          {{ s.code }} — {{ s.name }} <span class="muted">· {{ teacherName(s.teacherUid) }}</span>
+        </label>
+        <span class="muted" *ngIf="!activeSubjects.length">No subjects yet.</span>
+      </div>
+      <small class="hint">The assigned teachers see the student right away and get a notification. You can also enroll later on Student Enrollment.</small>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" (click)="closeAddStudent()" [disabled]="studentSaving">Cancel</button>
+      <button type="submit" class="btn primary" [disabled]="studentSaving">
+        <span class="spinner" *ngIf="studentSaving"></span>
+        {{ studentSaving ? 'Creating account…' : 'Add Student' }}
+      </button>
+    </div>
+
+  </form>
+</div>
+
+<!-- ================= STUDENT ACCOUNT DETAILS ================= -->
+
+<div class="overlay" *ngIf="studentDetail as st" (click)="studentDetail = null">
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="studentDetail = null" aria-label="Close">×</button>
+    <h2>{{ st.fullName }}</h2>
+    <p class="muted">Student account</p>
+    <div class="au-details">
+      <div><span>Student ID (username)</span><b>{{ st.studentId || '—' }}</b></div>
+      <div><span>Status</span><b>{{ st.status | titlecase }}</b></div>
+      <div class="full"><span>Email (for password reset)</span><b>{{ st.email || '—' }}</b></div>
+      <div><span>Password</span><b>{{ st.passwordChanged ? 'Changed by student' : st.mustChangePassword ? 'Temporary — must change at first login' : 'Initial (not changed)' }}</b></div>
+      <div><span>Year level</span><b>{{ st.yearLevel || 'Not set' }}</b></div>
+      <div class="full"><span>Enrolled subjects</span><b>{{ subjectsOf(st).length ? '' : 'None' }}<ng-container *ngFor="let s of subjectsOf(st); let last = last">{{ s.code }} ({{ teacherName(s.teacherUid) }}){{ last ? '' : ', ' }}</ng-container></b></div>
+      <div><span>Added</span><b>{{ st.createdAt ? (st.createdAt | date:'MMM d, y h:mm a') : '—' }}</b></div>
+      <div><span>Account ID</span><b class="mono">{{ st.uid }}</b></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="studentDetail = null">Close</button>
+      <button class="btn primary" (click)="studentDetail = null; go('enrollment')">Manage enrollment</button>
     </div>
   </div>
 </div>
