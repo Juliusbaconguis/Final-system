@@ -1179,21 +1179,38 @@
 
     <div class="field">
       <label for="sId">Student ID Number</label>
-      <input id="sId" name="studentId" [(ngModel)]="f.studentId" maxlength="20" placeholder="e.g. 2026-001" autocomplete="off">
-      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.studentId">{{ studentFormErrors.studentId }}</small>
+      <input id="sId" name="studentId" [(ngModel)]="f.studentId" (ngModelChange)="idTaken = false; onStudentFieldChange('id')" maxlength="20" placeholder="e.g. 2026-001" autocomplete="off">
+      <div class="dup-warning block" *ngIf="idTaken" role="alert">
+        <strong>Student ID Number Already Exists!</strong>
+        <span>This student ID number is already registered. Please enter a different ID number.</span>
+      </div>
+      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.studentId && !idTaken">{{ studentFormErrors.studentId }}</small>
     </div>
 
     <div class="field">
       <label for="sName">Student Full Name</label>
-      <input id="sName" name="fullName" [(ngModel)]="f.fullName" maxlength="80" placeholder="e.g. Juan Dela Cruz">
+      <input id="sName" name="fullName" [(ngModel)]="f.fullName" (ngModelChange)="onStudentFieldChange('name')" maxlength="80" placeholder="e.g. Juan Dela Cruz">
+      <div class="dup-warning" *ngIf="sameNameStudents.length" role="status">
+        <strong>Student Name Already Exists!</strong>
+        <span>A student with this full name is already registered. Please verify the student's information before proceeding.</span>
+        <small *ngFor="let s of sameNameStudents">Existing: {{ s.fullName }} · {{ s.studentId || 'no ID' }}{{ s.email ? ' · ' + s.email : '' }}</small>
+        <label class="check">
+          <input type="checkbox" name="nameConfirmed" [(ngModel)]="nameConfirmed">
+          I verified this is a different student
+        </label>
+      </div>
       <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.fullName">{{ studentFormErrors.fullName }}</small>
     </div>
 
     <div class="field">
       <label for="sEmail">Student Email Address</label>
-      <input id="sEmail" name="email" type="email" [(ngModel)]="f.email" maxlength="120" placeholder="student@gmail.com" autocomplete="off">
-      <small class="hint">Used for Forgot Password, so it must be the student's real email.</small>
-      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.email">{{ studentFormErrors.email }}</small>
+      <input id="sEmail" name="email" type="email" [(ngModel)]="f.email" (ngModelChange)="emailTaken = false; onStudentFieldChange('email')" maxlength="120" placeholder="student@gmail.com" autocomplete="off">
+      <small class="hint">Used for Forgot Password, so it must be the student's real email.<ng-container *ngIf="dupChecking"> Checking…</ng-container></small>
+      <div class="dup-warning block" *ngIf="emailTaken" role="alert">
+        <strong>Email Address Already Exists!</strong>
+        <span>This email address is already associated with an existing account. Please use a different email address.</span>
+      </div>
+      <small class="error" *ngIf="studentFormSubmitted && studentFormErrors.email && !emailTaken">{{ studentFormErrors.email }}</small>
     </div>
 
     <div class="field">
@@ -1210,7 +1227,7 @@
 
     <div class="modal-actions">
       <button type="button" class="btn ghost" (click)="closeAddStudent()" [disabled]="studentSaving">Cancel</button>
-      <button type="submit" class="btn primary" [disabled]="studentSaving">
+      <button type="submit" class="btn primary" [disabled]="studentSaving || idTaken || emailTaken || (sameNameStudents.length > 0 && !nameConfirmed)">
         <span class="spinner" *ngIf="studentSaving"></span>
         {{ studentSaving ? 'Creating account…' : 'Add Student' }}
       </button>

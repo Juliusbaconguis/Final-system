@@ -370,6 +370,13 @@ export class AdminConsole implements OnInit, OnDestroy {
   studentForm: StudentForm | null = null;
   studentFormSubmitted = false;
   studentSaving = false;
+  // Live duplicate checks against the database while the form is filled in.
+  idTaken = false;
+  emailTaken = false;
+  nameConfirmed = false;
+  dupChecking = false;
+  private dupTimer: ReturnType<typeof setTimeout> | null = null;
+  private dupRun = 0;
   studentDetail: Student | null = null;
 
   // ---------- teacher monthly reports ----------
@@ -1907,6 +1914,62 @@ export class AdminConsole implements OnInit, OnDestroy {
   openAddStudent(): void {
     this.studentForm = { studentId: '', fullName: '', email: '', subjectIds: [] };
     this.studentFormSubmitted = false;
+    this.idTaken = false;
+    this.emailTaken = false;
+    this.nameConfirmed = false;
+  }
+
+  // Same normalisation everywhere: trimmed; IDs and emails compared without case.
+  private normId(v: string): string { return v.trim().toLowerCase(); }
+  private normEmail(v: string): string { return v.trim().toLowerCase(); }
+  private normName(v: string): string { return v.trim().replace(/\s+/g, ' ').toLowerCase(); }
+
+  // Students already registered with this full name (a warning, not a block).
+  get sameNameStudents(): Student[] {
+    const name = this.normName(this.studentForm?.fullName || '');
+    return name.length < 3 ? [] : this.students.filter((s) => this.normName(s.fullName) === name);
+  }
+
+  onStudentFieldChange(field: 'id' | 'email' | 'name'): void {
+    if (field === 'name') { this.nameConfirmed = false; return; }
+    if (this.dupTimer) clearTimeout(this.dupTimer);
+    this.dupTimer = setTimeout(() => this.checkDuplicates(), 400);
+  }
+
+  // Queries Firestore (not just this page's list): student IDs in any letter
+  // case, and the email on any student, other user record or teacher.
+  private async findDuplicates(rawId: string, rawEmail: string): Promise<{ id: boolean; email: boolean }> {
+    const id = rawId.trim();
+    const email = this.normEmail(rawEmail);
+    const idVariants = Array.from(new Set([id, id.toUpperCase(), id.toLowerCase()])).filter(Boolean);
+    const [byId, byEmail, teacherEmail] = await runInInjectionContext(this.injector, () => Promise.all([
+      idVariants.length ? getDocs(query(collection(this.firestore, 'users'), where('studentId', 'in', idVariants))) : Promise.resolve(null),
+      email ? getDocs(query(collection(this.firestore, 'users'), where('email', '==', email))) : Promise.resolve(null),
+      email ? getDocs(query(collection(this.firestore, 'teachers'), where('email', '==', email))) : Promise.resolve(null)
+    ]));
+    return {
+      id: !!id && (!!byId && !byId.empty || this.students.some((s) => this.normId(s.studentId) === this.normId(id))),
+      email: !!email && ((!!byEmail && !byEmail.empty) || (!!teacherEmail && !teacherEmail.empty) || this.students.some((s) => this.normEmail(s.email) === email))
+    };
+  }
+
+  private async checkDuplicates(): Promise<void> {
+    const f = this.studentForm;
+    if (!f) return;
+    const run = ++this.dupRun;
+    this.dupChecking = true;
+    try {
+      const found = await this.findDuplicates(f.studentId, f.email);
+      if (run !== this.dupRun || this.studentForm !== f) return;
+      this.zone.run(() => {
+        this.idTaken = found.id;
+        this.emailTaken = found.email;
+        this.dupChecking = false;
+      });
+    } catch (error) {
+      console.error('DUPLICATE CHECK ERROR:', error);
+      this.zone.run(() => (this.dupChecking = false));
+    }
   }
 
   closeAddStudent(): void {
@@ -1928,11 +1991,11 @@ export class AdminConsole implements OnInit, OnDestroy {
     const email = f.email.trim().toLowerCase();
     if (!id) errors.studentId = 'Enter the Student ID Number.';
     else if (!/^[A-Za-z0-9-]{4,20}$/.test(id)) errors.studentId = 'Use 4–20 letters, numbers or dashes (e.g. 2026-001).';
-    else if (this.students.some((s) => s.studentId.toLowerCase() === id.toLowerCase())) errors.studentId = 'This Student ID Number is already registered.';
+    else if (this.idTaken || this.students.some((s) => this.normId(s.studentId) === this.normId(id))) errors.studentId = 'This student ID number is already registered. Please enter a different ID number.';
     if (f.fullName.trim().length < 3) errors.fullName = 'Enter the student\'s full name.';
     if (!email) errors.email = 'Enter the student\'s email address.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errors.email = 'Enter a valid email address.';
-    else if (this.students.some((s) => s.email.toLowerCase() === email)) errors.email = 'This email is already linked to another student account.';
+    else if (this.emailTaken || this.students.some((s) => this.normEmail(s.email) === email)) errors.email = 'This email address is already associated with an existing account. Please use a different email address.';
     return errors;
   }
 
@@ -1946,6 +2009,12 @@ export class AdminConsole implements OnInit, OnDestroy {
     this.studentFormSubmitted = true;
     if (!f || this.studentSaving || Object.keys(this.studentFormErrors).length) return;
 
+    if (this.sameNameStudents.length && !this.nameConfirmed) {
+      this.toast('A student with this full name is already registered. Confirm they are a different person before adding.', 'error');
+      return;
+    }
+
+    // Set before any await, so rapid repeated clicks can't start a second run.
     this.studentSaving = true;
     const studentId = f.studentId.trim();
     const fullName = f.fullName.trim().replace(/\s+/g, ' ');
@@ -1955,13 +2024,16 @@ export class AdminConsole implements OnInit, OnDestroy {
 
     try {
 
-      // Re-check against the database (not just this page's list).
-      const [byId, byEmail] = await runInInjectionContext(this.injector, () => Promise.all([
-        getDocs(query(collection(this.firestore, 'users'), where('studentId', '==', studentId))),
-        getDocs(query(collection(this.firestore, 'users'), where('email', '==', email)))
-      ]));
-      if (!byId.empty) throw { code: 'app/id-taken' };
-      if (!byEmail.empty) throw { code: 'auth/email-already-in-use' };
+      // Re-check against the database right before creating anything.
+      const found = await this.findDuplicates(studentId, email);
+      if (found.id) {
+        this.zone.run(() => (this.idTaken = true));
+        throw { code: 'app/id-taken' };
+      }
+      if (found.email) {
+        this.zone.run(() => (this.emailTaken = true));
+        throw { code: 'auth/email-already-in-use' };
+      }
 
       const signupApp = initFirebaseApp(environment.firebase, `student-signup-${Date.now()}`);
       const signupAuth = getAppAuth(signupApp);
@@ -2043,9 +2115,10 @@ export class AdminConsole implements OnInit, OnDestroy {
       const code = error?.code || '';
       this.zone.run(() => {
         this.studentSaving = false;
+        if (code === 'auth/email-already-in-use') this.emailTaken = true;
         this.toast(
-          code === 'app/id-taken' ? 'This Student ID Number is already registered.'
-            : code === 'auth/email-already-in-use' ? 'This email address is already in use by another account.'
+          code === 'app/id-taken' ? 'Student ID Number Already Exists! Please enter a different ID number.'
+            : code === 'auth/email-already-in-use' ? 'Email Address Already Exists! Please use a different email address.'
             : code === 'auth/invalid-email' ? 'That email address is not valid.'
             : code === 'auth/network-request-failed' ? 'Network error — the student was not added. Please try again.'
             : code === 'app/save-failed' ? 'The student record could not be saved, so the account was not created. Please try again.'
