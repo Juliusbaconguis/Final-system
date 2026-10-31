@@ -1908,3 +1908,39 @@ th.num, td.num { text-align: center; }
   .dash-grid { grid-template-columns: minmax(0, 1fr); }
   .att-mini { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Subject switcher (Attendance Records): always visible */
+.subject-switcher { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.switch-label { font-size: 12px; font-weight: 700; color: var(--text-2); margin-right: 2px; }
+
+.switch-chip {
+  --accent: var(--brand);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+}
+
+.switch-chip:first-of-type { padding-left: 12px; }
+.switch-chip .switch-name { font-weight: 600; }
+.switch-chip i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-3); background: var(--surface-2); padding: 1px 7px; border-radius: 99px; }
+.switch-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, white); background: color-mix(in srgb, var(--accent) 7%, white); }
+.switch-chip:hover .switch-name { color: var(--accent); }
+.switch-chip:active { transform: scale(0.97); }
+.switch-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, white); }
+
+.switch-chip.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 20%, transparent); }
+.switch-chip.active .switch-name { color: var(--accent); }
+.switch-chip.active i { background: var(--accent); color: white; }
+
+@media (max-width: 700px) {
+  .switch-chip { flex: 1 1 100%; }
+}

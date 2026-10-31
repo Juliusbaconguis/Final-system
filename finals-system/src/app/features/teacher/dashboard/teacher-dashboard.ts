@@ -1110,6 +1110,9 @@ export class TeacherDashboard implements OnInit, OnDestroy {
   // Search, status, month and date filters stay as they are.
   selectRecSubject(subjectId: string): void {
     if (!this.subjectById(subjectId)) return;
+    // Switching to another subject clears the per-subject student search so
+    // the new subject isn't filtered by a name typed for the previous one.
+    if (this.recSubject !== subjectId) this.subjSearch = {};
     this.recSubject = subjectId;
     this.onRecFilter();
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });

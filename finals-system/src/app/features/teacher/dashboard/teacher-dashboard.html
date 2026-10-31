@@ -306,9 +306,27 @@
             </div>
             <button class="btn primary" (click)="openExport()">⬇ Export Monthly Report</button>
           </div>
+
+          <!-- Always visible: switch subjects at any time -->
+          <div class="subject-switcher" role="group" aria-label="My subjects">
+            <span class="switch-label">My Subjects:</span>
+            <button type="button" class="switch-chip" [class.active]="recSubject === 'All'" [attr.aria-pressed]="recSubject === 'All'"
+                    (click)="viewAllSubjects()">
+              <span class="switch-name">All subjects</span>
+              <i>{{ recordRows.length }}</i>
+            </button>
+            <button type="button" class="switch-chip" *ngFor="let s of subjects" [style.--accent]="s.accent"
+                    [class.active]="recSubject === s.id" [attr.aria-pressed]="recSubject === s.id"
+                    (click)="selectRecSubject(s.id)" [title]="'Show only ' + s.code + ' records'">
+              <span class="code">{{ s.code }}</span>
+              <span class="switch-name">{{ s.name }}</span>
+              <i>{{ totalFor(s.id) }}</i>
+            </button>
+          </div>
+
           <div class="records-filters">
             <input type="search" [(ngModel)]="recSearch" (ngModelChange)="onRecFilter()" placeholder="Search a student in all subjects (name or ID)" aria-label="Search student in all subjects">
-            <select [(ngModel)]="recSubject" (ngModelChange)="onRecFilter()" aria-label="Subject">
+            <select [ngModel]="recSubject" (ngModelChange)="$event === 'All' ? viewAllSubjects() : selectRecSubject($event)" aria-label="Subject">
               <option value="All">All subjects</option>
               <option *ngFor="let s of subjects" [value]="s.id">{{ s.code }} — {{ s.name }}</option>
             </select>
