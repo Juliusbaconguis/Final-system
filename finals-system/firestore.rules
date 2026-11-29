@@ -73,6 +73,27 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/settings/chatSupport).data.get('botEnabled', true) != false;
     }
 
+    // Chat Tap-In: a participant may only open a request ('' → 'requested') on a
+    // student–teacher conversation the administrator isn't handling yet.
+    function tapInRequestOk() {
+      return request.resource.data.get('tapIn', '') == resource.data.get('tapIn', '')
+        || (resource.data.get('tapIn', '') == '' && request.resource.data.get('tapIn', '') == 'requested'
+            && resource.data.status == 'escalated' && resource.data.get('handledBy', '') != 'admin');
+    }
+
+    // Who may post right now (state before this write): nobody while a Tap-In
+    // waits; while an administrator handles the chat, only unmuted participants.
+    // A plain takeover keeps the teacher muted (mutedTeacher missing = muted).
+    function studentMayPost(id) {
+      return chat(id).get('tapIn', '') != 'requested'
+        && !(chat(id).get('handledBy', '') == 'admin' && chat(id).get('mutedStudent', false) == true);
+    }
+
+    function teacherMayPost(id) {
+      return chat(id).get('tapIn', '') != 'requested'
+        && (chat(id).get('handledBy', '') != 'admin' || chat(id).get('mutedTeacher', true) == false);
+    }
+
     function report(id) {
       return get(/databases/$(database)/documents/attendanceReports/$(id)).data;
     }
@@ -183,6 +204,30 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- attendanceProofs ----------
+    // Supporting photo for one Excused/Late record (shrunk JPEG; the project has no
+    // Firebase Storage). Same ID as the attendance record. Private: only the
+    // subject's assigned teacher and administrators can read it — not students,
+    // not other teachers.
+    match /attendanceProofs/{recordId} {
+      allow read: if isAdmin()
+        || (isTeacher() && resource.data.teacherUid == request.auth.uid
+            && subject(resource.data.subjectId).teacherUid == request.auth.uid);
+      allow create, update: if isTeacher()
+        && request.resource.data.teacherUid == request.auth.uid
+        && subject(request.resource.data.subjectId).teacherUid == request.auth.uid
+        && subject(request.resource.data.subjectId).status != 'archived'
+        && request.resource.data.studentUid in subject(request.resource.data.subjectId).studentUids
+        && recordId == request.resource.data.subjectId + '_' + request.resource.data.date + '_' + request.resource.data.studentUid
+        && request.resource.data.status in ['Excused', 'Late']
+        && request.resource.data.dataUrl is string
+        && request.resource.data.dataUrl[0:23] == 'data:image/jpeg;base64,'
+        && request.resource.data.dataUrl.size() <= 750000;
+      // Removing a photo that is already gone is harmless (resource == null).
+      allow delete: if isTeacher() && (resource == null || (resource.data.teacherUid == request.auth.uid
+        && subject(resource.data.subjectId).teacherUid == request.auth.uid));
+    }
+
     // ---------- attendanceReports ----------
     // Students create and read their own; the subject's teacher reads and responds.
     match /attendanceReports/{reportId} {
@@ -244,9 +289,12 @@ service cloud.firestore {
         && request.resource.data.type in ['chatEscalated', 'chatMessage']
         && chat(request.resource.data.chatId).studentUid == request.auth.uid
         && request.resource.data.targetUid == chat(request.resource.data.chatId).teacherUid;
+      // Administrator chat messages notify the student, and the teacher when the
+      // conversation is with them (@Admin replies, Tap-In interventions).
       allow create, update: if isAdmin()
         && request.resource.data.type == 'chatReply'
-        && request.resource.data.targetUid == chat(request.resource.data.chatId).studentUid;
+        && request.resource.data.targetUid in [chat(request.resource.data.chatId).studentUid,
+                                               chat(request.resource.data.chatId).teacherUid];
       allow create, update: if isTeacher()
         && request.resource.data.type == 'chatReply'
         && chat(request.resource.data.chatId).teacherUid == request.auth.uid
@@ -364,18 +412,25 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.studentUid == request.auth.uid
         && request.resource.data.studentUid == resource.data.studentUid
         && onlyChanges(['subjectId', 'subjectCode', 'subjectName', 'status', 'teacherUid', 'teacherName',
-                        'escalatedAt', 'lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadTeacher', 'unreadAdmin'])
+                        'escalatedAt', 'lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadTeacher', 'unreadAdmin',
+                        'tapIn', 'tapInBy', 'tapInByName', 'tapInAt', 'adminMentionedAt'])
+        && tapInRequestOk()
         && (request.resource.data.teacherUid == ''
             || (request.resource.data.subjectId != ''
                 && request.resource.data.teacherUid == subject(request.resource.data.subjectId).teacherUid
                 && request.auth.uid in subject(request.resource.data.subjectId).studentUids));
-      // Teacher: only the summary/unread fields of chats forwarded to them.
+      // Teacher: only the summary/unread fields of chats forwarded to them, plus
+      // @Admin mentions and opening a Tap-In request.
       allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
-        && onlyChanges(['lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadTeacher']);
-      // Administrator: take over / return a conversation, and the reply summary.
+        && onlyChanges(['lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadTeacher', 'unreadAdmin',
+                        'tapIn', 'tapInBy', 'tapInByName', 'tapInAt', 'adminMentionedAt'])
+        && tapInRequestOk();
+      // Administrator: take over / return a conversation, accept or end a Tap-In,
+      // mute/unmute participants, and the reply summary.
       allow update: if isAdmin()
         && onlyChanges(['handledBy', 'adminUid', 'adminName', 'takenOverAt',
-                        'lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadAdmin'])
+                        'lastMessage', 'lastSender', 'lastMessageAt', 'unreadStudent', 'unreadAdmin', 'unreadTeacher',
+                        'tapIn', 'tapInBy', 'tapInByName', 'mutedStudent', 'mutedTeacher'])
         && request.resource.data.get('handledBy', '') in ['', 'admin'];
       allow delete: if false;
 
@@ -387,12 +442,15 @@ service cloud.firestore {
         // getAfter: the first message is written in the same batch that creates the chat.
         // Bot messages only while the assistant is on and no administrator has taken
         // over; teachers can't reply during a takeover.
+        // Tap-In / mute: see studentMayPost and teacherMayPost above.
         allow create: if signedIn() && request.resource.data.senderUid == request.auth.uid && (
-          (chatAfter(chatId).studentUid == request.auth.uid && request.resource.data.sender == 'student') ||
+          (chatAfter(chatId).studentUid == request.auth.uid && request.resource.data.sender == 'student'
+            && studentMayPost(chatId)) ||
           (chatAfter(chatId).studentUid == request.auth.uid && request.resource.data.sender == 'bot'
-            && botEnabled() && chatAfter(chatId).get('handledBy', '') != 'admin') ||
+            && botEnabled() && chatAfter(chatId).get('handledBy', '') != 'admin'
+            && chatAfter(chatId).get('tapIn', '') != 'requested') ||
           (chatAfter(chatId).teacherUid == request.auth.uid && request.resource.data.sender == 'teacher'
-            && chatAfter(chatId).get('handledBy', '') != 'admin') ||
+            && teacherMayPost(chatId)) ||
           (isAdmin() && request.resource.data.sender == 'admin')
         );
         allow update, delete: if false;

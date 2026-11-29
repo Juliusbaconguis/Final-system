@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   OnInit,
   OnDestroy,
@@ -38,9 +39,11 @@ import { ChatService } from '../../../services/chat.service';
 
 import { ChatWindow } from '../../chat/chat-window';
 
-import { ChatDoc, ChatMessage } from '../../../shared/chat';
+import { ChatDoc, ChatMessage, canRequestTapIn, canSend, mentionsAdmin, pausedNote } from '../../../shared/chat';
 
 import { SimplePdf, PDF_COLORS } from '../../../shared/pdf';
+
+import { PROOF_ACCEPT, PROOF_STATUSES, ProofDraft, ProofView, compressProof, proofCheck } from '../../../shared/proof';
 
 import {
   AttendanceDoc,
@@ -239,6 +242,11 @@ interface RosterRow {
   // Late (times) / Excused (reason) details as stored, and as currently edited.
   savedReason: AttendanceReason;
   reason: AttendanceReason;
+  // Supporting photo (Excused / Late): name already saved, a new photo waiting
+  // to be saved, and whether the saved one should be removed.
+  savedProof: string;
+  proof: ProofDraft | null;
+  proofRemoved: boolean;
 }
 
 type ReasonForm = AttendanceReason;
@@ -279,7 +287,7 @@ interface TeacherNotification {
 }
 
 // Notification types shown in the teacher's bell.
-const TEACHER_NOTIFICATION_TYPES = ['teacherAssignment', 'scheduleChange', 'studentReport', 'reportFollowUp', 'lateStreak', 'absenceRisk', 'chatEscalated', 'chatMessage', 'reportResolved', 'studentDropped', 'studentAdded'];
+const TEACHER_NOTIFICATION_TYPES = ['teacherAssignment', 'scheduleChange', 'studentReport', 'reportFollowUp', 'lateStreak', 'absenceRisk', 'chatEscalated', 'chatMessage', 'chatReply', 'reportResolved', 'studentDropped', 'studentAdded'];
 
 interface StudentReport {
   id: string;
@@ -323,6 +331,8 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
   private injector    = inject(EnvironmentInjector);
   private zone        = inject(NgZone);
+  // Refreshes the view after the photo work, which runs outside Firebase's callbacks.
+  private cdr         = inject(ChangeDetectorRef);
   private router      = inject(Router);
   private auth        = inject(Auth);
   private firestore   = inject(Firestore);
@@ -430,6 +440,14 @@ export class TeacherDashboard implements OnInit, OnDestroy {
   reasonStatus: AttendanceStatus | null = null;
   reasonForm: ReasonForm = this.blankReasonForm();
   reasonSubmitted = false;
+
+  // Supporting photo in the Late / Excused form (see shared/proof.ts).
+  readonly proofAccept = PROOF_ACCEPT;
+  reasonProof: ProofDraft | null = null;
+  reasonProofRemoved = false;
+  reasonProofError = '';
+  reasonProofBusy = false;
+  proofView: ProofView | null = null;
 
   // ---------- students ----------
   studentSubjectFilter = 'All';
@@ -1965,7 +1983,10 @@ export class TeacherDashboard implements OnInit, OnDestroy {
           saved: record?.status ?? null,
           savedReason,
           status: edited ? edited.status : record?.status ?? null,
-          reason: edited ? edited.reason : { ...savedReason }
+          reason: edited ? edited.reason : { ...savedReason },
+          savedProof: record?.proofFileName ?? '',
+          proof: edited ? edited.proof : null,
+          proofRemoved: edited ? edited.proofRemoved : false
         };
 
       });
@@ -1995,6 +2016,7 @@ export class TeacherDashboard implements OnInit, OnDestroy {
     if (!r.status) return false;
     if (r.status !== r.saved) return true;
     if (!this.needsReason(r.status)) return false;
+    if (r.proof || r.proofRemoved) return true;
     const a = r.reason, b = r.savedReason;
     return a.reasonCategory !== b.reasonCategory || a.reasonOther !== b.reasonOther ||
       a.arrivalTime !== b.arrivalTime || a.scheduledStart !== b.scheduledStart;
@@ -2097,6 +2119,9 @@ export class TeacherDashboard implements OnInit, OnDestroy {
     this.reasonRow = row;
     this.reasonStatus = status;
     this.reasonSubmitted = false;
+    this.reasonProof = row.proof;
+    this.reasonProofRemoved = row.proofRemoved;
+    this.reasonProofError = '';
 
   }
 
@@ -2182,9 +2207,104 @@ export class TeacherDashboard implements OnInit, OnDestroy {
       scheduledStart: late ? f.scheduledStart : '',
       handbookRule: ''
     };
+    row.proof = this.reasonProof;
+    row.proofRemoved = this.reasonProofRemoved;
 
     this.closeReasonForm();
 
+  }
+
+  // ---------- supporting photo ----------
+
+  // The saved photo's name while the form is open ('' when none or removed).
+  get reasonSavedProof(): string {
+    return this.reasonRow && !this.reasonProofRemoved ? this.reasonRow.savedProof : '';
+  }
+
+  async onProofFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const problem = proofCheck(file);
+    if (problem) {
+      this.reasonProofError = problem;
+      return;
+    }
+    this.reasonProofBusy = true;
+    this.reasonProofError = '';
+    try {
+      const draft = await compressProof(file);
+      this.reasonProof = draft;
+      this.reasonProofRemoved = false;
+    } catch {
+      this.reasonProofError = 'This image could not be read. Try another JPG or PNG photo.';
+    }
+    this.reasonProofBusy = false;
+    this.refreshView();
+  }
+
+  private refreshView(): void {
+    try {
+      this.cdr.markForCheck();
+      this.cdr.detectChanges();
+    } catch {
+      // The page was closed meanwhile; nothing to refresh.
+    }
+  }
+
+  // Removes the picked photo; a photo that was already saved is removed on Save Attendance.
+  removeReasonProof(): void {
+    if (this.reasonProof) this.reasonProof = null;
+    else if (this.reasonRow?.savedProof) this.reasonProofRemoved = true;
+    this.reasonProofError = '';
+  }
+
+  previewDraftProof(): void {
+    const p = this.reasonProof;
+    if (!p || !this.reasonRow) return;
+    this.proofView = {
+      title: `${this.reasonRow.student.fullName} · ${this.reasonStatus}`,
+      subtitle: 'Not saved yet',
+      fileName: p.fileName, dataUrl: p.dataUrl, loading: false, error: ''
+    };
+  }
+
+  previewSavedProof(): void {
+    const row = this.reasonRow;
+    const subject = this.currentSubject;
+    if (!row || !subject) return;
+    this.openProof(attendanceDocId(subject.id, this.attDate, row.student.uid), `${row.student.fullName} · ${row.saved}`, this.formatDate(this.attDate));
+  }
+
+  // Loads a saved photo (only the subject's teacher and admins can read it).
+  async openProof(attendanceId: string, title: string, subtitle: string): Promise<void> {
+    this.proofView = { title, subtitle, fileName: '', dataUrl: '', loading: true, error: '' };
+    try {
+      const snap = await runInInjectionContext(this.injector, () => getDoc(doc(this.firestore, 'attendanceProofs', attendanceId)));
+      const d: any = snap.data();
+      if (this.proofView) {
+        this.proofView = d?.dataUrl
+          ? { ...this.proofView, fileName: d.fileName || 'photo.jpg', dataUrl: d.dataUrl, loading: false }
+          : { ...this.proofView, loading: false, error: 'The supporting photo could not be found.' };
+      }
+    } catch (error) {
+      console.error('PROOF LOAD ERROR:', error);
+      if (this.proofView) this.proofView = { ...this.proofView, loading: false, error: 'You don\'t have access to this photo, or it could not be loaded.' };
+    }
+    this.refreshView();
+  }
+
+  openRecordProof(r: RecordRow): void {
+    this.openProof(r.record.id, `${r.studentName} · ${r.record.status}`, `${r.subject.code} · ${this.formatDate(r.record.date)}`);
+  }
+
+  hasProof(record: AttendanceDoc): boolean {
+    return !!record.proofFileName && PROOF_STATUSES.includes(record.status);
+  }
+
+  closeProofView(): void {
+    this.proofView = null;
   }
 
   formatTime(t: string): string {
@@ -2227,9 +2347,11 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
     const rows = this.changedRows;
     const savedDate = this.attDate;
+    // Rows with a real attendance change (status or Late/Excused details).
+    const attRows = rows.filter((r) => !this.onlyProofChanged(r));
 
     // Last check before anything is written: no Late below the policy threshold.
-    const badLate = rows.find((r) => r.status === 'Late' && !this.checkLate(savedDate, r.reason.scheduledStart, r.reason.arrivalTime).ok);
+    const badLate = attRows.find((r) => r.status === 'Late' && !this.checkLate(savedDate, r.reason.scheduledStart, r.reason.arrivalTime).ok);
     if (badLate) {
       this.saving = false;
       this.toast(`${badLate.student.fullName} cannot be saved as Late — ${this.checkLate(savedDate, badLate.reason.scheduledStart, badLate.reason.arrivalTime).error}`, 'error');
@@ -2241,9 +2363,13 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
       await runInInjectionContext(this.injector, async () => {
 
+        // Rows whose only change is the supporting photo skip this write (and the
+        // student notice), exactly as before the photo feature existed.
+        if (!attRows.length) return;
+
         const batch = writeBatch(this.firestore);
 
-        for (const r of rows) {
+        for (const r of attRows) {
 
           const id = attendanceDocId(subject.id, this.attDate, r.student.uid);
           // Late/Excused details go on the same record; any other status clears them.
@@ -2273,18 +2399,30 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
       });
 
+      // Attendance is saved. Supporting photos are written separately, one
+      // student at a time, so a photo problem can never block attendance.
+      const proofFailed = await this.saveProofs(subject, savedDate, rows);
+
       this.zone.run(() => {
         this.saving = false;
-        for (const r of rows) {
+        for (const r of attRows) {
           r.saved = r.status;
           r.savedReason = { ...r.reason };
         }
         const extra = unmarked ? ` ${unmarked} student${unmarked > 1 ? 's' : ''} still unmarked.` : '';
-        this.notifyStudentsOfAttendance(subject, savedDate, rows.map((r) => ({ uid: r.student.uid, status: r.status! })));
+        if (attRows.length) {
+          this.notifyStudentsOfAttendance(subject, savedDate, attRows.map((r) => ({ uid: r.student.uid, status: r.status! })));
+        }
         this.justCompletedSession = !unmarked && !!this.currentSession;
-        this.toast(this.justCompletedSession
-          ? `Session complete — attendance saved for all ${this.roster.length} students in ${subject.code}.`
-          : `Saved attendance for ${rows.length} student${rows.length > 1 ? 's' : ''} in ${subject.code}.${extra}`, 'success');
+        const photoNote = proofFailed.length
+          ? ` The supporting photo for ${proofFailed.join(', ')} could not be saved — attach it again and save.`
+          : '';
+        this.toast(!attRows.length
+          ? (proofFailed.length ? `Supporting photo not saved.${photoNote}` : 'Supporting photo saved.')
+          : (this.justCompletedSession
+            ? `Session complete — attendance saved for all ${this.roster.length} students in ${subject.code}.`
+            : `Saved attendance for ${attRows.length} student${attRows.length > 1 ? 's' : ''} in ${subject.code}.${extra}`) + photoNote,
+          proofFailed.length ? 'error' : 'success');
       });
 
     } catch (error) {
@@ -2294,6 +2432,79 @@ export class TeacherDashboard implements OnInit, OnDestroy {
         this.toast('Failed to save attendance. Please try again.', 'error');
       });
     }
+
+  }
+
+  // True when the status and its details are as saved and only the photo changed.
+  private onlyProofChanged(r: RosterRow): boolean {
+    if (r.status !== r.saved) return false;
+    const a = r.reason, b = r.savedReason;
+    return a.reasonCategory === b.reasonCategory && a.reasonOther === b.reasonOther &&
+      a.arrivalTime === b.arrivalTime && a.scheduledStart === b.scheduledStart;
+  }
+
+  // Writes (or removes) each row's supporting photo in its own small write,
+  // together with the record's proofFileName. Returns the students it failed for.
+  private async saveProofs(subject: SubjectDoc, date: string, rows: RosterRow[]): Promise<string[]> {
+
+    const failed: string[] = [];
+
+    for (const r of rows) {
+
+      const status = r.status!;
+      const proofStatus = PROOF_STATUSES.includes(status);
+      const id = attendanceDocId(subject.id, date, r.student.uid);
+      const upload = proofStatus && !!r.proof;
+      const remove = !upload && !!r.savedProof && (!proofStatus || r.proofRemoved);
+
+      if (!upload && !remove) {
+        r.proof = null;
+        r.proofRemoved = false;
+        continue;
+      }
+
+      try {
+        await runInInjectionContext(this.injector, async () => {
+          const batch = writeBatch(this.firestore);
+          if (upload) {
+            batch.set(doc(this.firestore, 'attendanceProofs', id), {
+              attendanceId: id,
+              subjectId: subject.id,
+              subjectCode: subject.code,
+              subjectName: subject.name,
+              teacherUid: this.uid,
+              teacherName: this.teacherName,
+              studentUid: r.student.uid,
+              studentName: r.student.fullName,
+              studentId: r.student.studentId,
+              date,
+              status,
+              fileName: r.proof!.fileName,
+              contentType: 'image/jpeg',
+              width: r.proof!.width,
+              height: r.proof!.height,
+              dataUrl: r.proof!.dataUrl,
+              uploadedAt: serverTimestamp(),
+              uploadedBy: this.uid
+            });
+            batch.update(doc(this.firestore, 'attendance', id), { proofFileName: r.proof!.fileName, proofUploadedAt: serverTimestamp() });
+          } else {
+            batch.delete(doc(this.firestore, 'attendanceProofs', id));
+            batch.update(doc(this.firestore, 'attendance', id), { proofFileName: '' });
+          }
+          await batch.commit();
+        });
+        r.savedProof = upload ? r.proof!.fileName : '';
+        r.proof = null;
+        r.proofRemoved = false;
+      } catch (error) {
+        console.error('SUPPORTING PHOTO ERROR:', error);
+        failed.push(r.student.fullName);
+      }
+
+    }
+
+    return failed;
 
   }
 
@@ -2427,14 +2638,30 @@ export class TeacherDashboard implements OnInit, OnDestroy {
   async sendChat(text: string): Promise<void> {
 
     const chat = this.activeChat;
-    if (!chat || this.chatSending || chat.handledBy === 'admin') return;
+    if (!chat || this.chatSending) return;
+
+    // Paused by a waiting Tap-In, or muted / taken over by an administrator.
+    if (!canSend(chat, 'teacher')) {
+      this.toast(pausedNote(chat, 'teacher') || 'Messaging is paused in this conversation right now.', 'error');
+      return;
+    }
 
     this.chatSending = true;
 
+    // "@Admin" alerts the administrators; the conversation carries on as normal.
+    const mention = mentionsAdmin(text);
+
     try {
       await this.chatService.post(chat.id, this.uid, [{ sender: 'teacher', senderName: this.teacherName, text }], {
+        ...(mention ? this.chatService.mentionUpdate() : {}),
+        // During a Tap-In intervention the administrator follows the thread too.
+        ...(!mention && chat.handledBy === 'admin' ? { unreadAdmin: this.chatService.unreadIncrement() } : {}),
         unreadStudent: this.chatService.unreadIncrement()
       });
+      if (mention) {
+        this.chatService.logForAdmin(this.uid, this.teacherName, chat.id,
+          `@Admin mentioned by ${this.teacherName} (teacher) in Chat Support with ${chat.studentName} (${chat.subjectCode}): "${text.slice(0, 140)}"`);
+      }
       this.chatService.notify(`chat_${chat.id}_student`, {
         type: 'chatReply', targetUid: chat.studentUid, targetRole: 'student', chatId: chat.id, subjectId: chat.subjectId,
         title: `Chat Support · ${this.teacherName} replied (${chat.subjectCode})`,
@@ -2454,8 +2681,46 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
   }
 
+  chatCanSend(chat: ChatDoc): boolean {
+    return canSend(chat, 'teacher');
+  }
+
+  chatPausedNote(chat: ChatDoc): string {
+    return pausedNote(chat, 'teacher');
+  }
+
+  chatCanTapIn(chat: ChatDoc): boolean {
+    return canRequestTapIn(chat);
+  }
+
+  // Ask an administrator to step in; messaging pauses until one accepts.
+  async requestTapIn(reason: string): Promise<void> {
+    const chat = this.activeChat;
+    if (!chat || this.chatSending || !canRequestTapIn(chat)) return;
+    this.chatSending = true;
+    try {
+      await this.chatService.requestTapIn(chat, 'teacher', this.uid, this.teacherName, reason);
+      this.chatService.notify(`chat_${chat.id}_student`, {
+        type: 'chatReply', targetUid: chat.studentUid, targetRole: 'student', chatId: chat.id, subjectId: chat.subjectId,
+        title: `Chat Support · Tap-In requested (${chat.subjectCode})`,
+        message: `${this.teacherName} asked an administrator to step in. Messaging is paused until an administrator joins.`,
+        createdBy: this.uid
+      });
+      this.zone.run(() => {
+        this.chatSending = false;
+        this.toast('Tap-In requested. An administrator has been notified — messaging is paused until they join.', 'success');
+      });
+    } catch (error) {
+      console.error('TAP-IN ERROR:', error);
+      this.zone.run(() => {
+        this.chatSending = false;
+        this.toast('Could not request a Tap-In. Please try again.', 'error');
+      });
+    }
+  }
+
   openNotification(n: TeacherNotification): void {
-    if ((n.type === 'chatEscalated' || n.type === 'chatMessage') && n.chatId) {
+    if ((n.type === 'chatEscalated' || n.type === 'chatMessage' || n.type === 'chatReply') && n.chatId) {
       this.showNotifications = false;
       this.go('chat');
       this.openChat(n.chatId);
@@ -3331,7 +3596,8 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    if (this.convertTarget) this.closeConvert();
+    if (this.proofView) this.closeProofView();
+    else if (this.convertTarget) this.closeConvert();
     else if (this.notifyRow) this.closeNotify();
     else if (this.detailRow) this.closeDetails();
     else if (this.reasonRow) this.closeReasonForm();

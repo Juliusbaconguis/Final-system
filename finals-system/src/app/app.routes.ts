@@ -28,6 +28,15 @@ export const routes: Routes = [
         .then(m => m.ResetPassword)
   },
 
+  // Opened from the new-teacher email (Firebase sign-in link): shows the
+  // teacher's username, password and assigned subjects.
+  {
+    path: 'teacher-account',
+    loadComponent: () =>
+      import('./features/auth/teacher-account/teacher-account')
+        .then(m => m.TeacherAccount)
+  },
+
   {
     path: 'admin-login',
     loadComponent: () =>

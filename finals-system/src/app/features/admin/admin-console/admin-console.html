@@ -525,6 +525,7 @@
             <button [class.active]="chatFilter === 'bot'" (click)="chatFilter = 'bot'">Assistant</button>
             <button [class.active]="chatFilter === 'teacher'" (click)="chatFilter = 'teacher'">Teacher <i>{{ escalatedCount }}</i></button>
             <button [class.active]="chatFilter === 'admin'" (click)="chatFilter = 'admin'">Admin <i>{{ adminCount }}</i></button>
+            <button [class.active]="chatFilter === 'tapin'" (click)="chatFilter = 'tapin'">Tap-In <i>{{ tapInWaitingCount }}</i></button>
           </div>
           <input type="search" [(ngModel)]="chatSearch" placeholder="Search student, ID, subject or teacher">
 
@@ -542,25 +543,35 @@
               <span class="badge" [ngClass]="handlerOf(c) === 'teacher' ? 'published' : handlerOf(c) === 'admin' ? 'admin-tag' : 'draft'">
                 {{ handlerOf(c) === 'teacher' ? 'With ' + c.teacherName : handlerOf(c) === 'admin' ? (c.handledBy === 'admin' ? 'Taken over' : 'Manual') : 'Assistant' }}
               </span>
-              <span class="chat-unread" *ngIf="handlerOf(c) === 'admin' && c.unreadAdmin">{{ c.unreadAdmin }} new</span>
+              <span class="badge tapin-tag" *ngIf="c.tapIn === 'requested'">🚨 Tap-In waiting</span>
+              <span class="badge admin-tag" *ngIf="c.tapIn === 'active'">Intervention</span>
+              <span class="badge mention-tag" *ngIf="c.adminMentionedAt && !c.tapIn">&#64;Admin</span>
+              <span class="chat-unread" *ngIf="(handlerOf(c) === 'admin' || c.adminMentionedAt) && c.unreadAdmin">{{ c.unreadAdmin }} new</span>
             </div>
           </button>
         </aside>
 
         <div class="chat-main">
           <div class="chat-actions" *ngIf="activeChat as c">
-            <span *ngIf="c.handledBy === 'admin'">Taken over by {{ c.adminUid === uid ? 'you' : c.adminName }}</span>
-            <span *ngIf="c.handledBy !== 'admin' && handlerOf(c) === 'admin'">Manual mode — you can reply</span>
-            <span *ngIf="handlerOf(c) !== 'admin'">{{ handlerOf(c) === 'teacher' ? 'With ' + c.teacherName : 'Answered by the assistant' }}</span>
-            <button class="btn primary small" *ngIf="c.handledBy !== 'admin'" (click)="takeOver(c)" [disabled]="adminSending">Take over conversation</button>
+            <span *ngIf="c.tapIn === 'requested'">🚨 Tap-In requested by {{ c.tapInByName || 'a participant' }} — messaging is paused</span>
+            <span *ngIf="c.tapIn === 'active'">Intervention by {{ c.adminUid === uid ? 'you' : c.adminName }}</span>
+            <span *ngIf="!c.tapIn && c.handledBy === 'admin'">Taken over by {{ c.adminUid === uid ? 'you' : c.adminName }}</span>
+            <span *ngIf="!c.tapIn && c.handledBy !== 'admin' && handlerOf(c) === 'admin'">Manual mode — you can reply</span>
+            <span *ngIf="!c.tapIn && handlerOf(c) !== 'admin'">{{ handlerOf(c) === 'teacher' ? 'With ' + c.teacherName : 'Answered by the assistant' }}{{ c.adminMentionedAt ? ' · @Admin mentioned — you can reply' : '' }}</span>
+            <button class="btn primary small" *ngIf="c.tapIn === 'requested'" (click)="acceptTapIn(c)" [disabled]="adminSending">Accept Tap-In</button>
+            <button class="btn primary small" *ngIf="!c.tapIn && c.handledBy !== 'admin'" (click)="takeOver(c)" [disabled]="adminSending">Take over conversation</button>
+            <ng-container *ngIf="c.handledBy === 'admin' && c.status === 'escalated'">
+              <button class="btn ghost small" (click)="setMute(c, 'student', !c.mutedStudent)" [disabled]="adminSending">{{ c.mutedStudent ? 'Unmute student' : 'Mute student' }}</button>
+              <button class="btn ghost small" (click)="setMute(c, 'teacher', !c.mutedTeacher)" [disabled]="adminSending">{{ c.mutedTeacher ? 'Unmute teacher' : 'Mute teacher' }}</button>
+            </ng-container>
             <button class="btn ghost small" *ngIf="c.handledBy === 'admin'" (click)="release(c)" [disabled]="adminSending">
-              Return to {{ c.status === 'escalated' ? 'teacher' : botEnabled ? 'assistant' : 'manual queue' }}
+              {{ c.tapIn === 'active' ? 'End intervention' : 'Return to ' + (c.status === 'escalated' ? 'teacher' : botEnabled ? 'assistant' : 'manual queue') }}
             </button>
           </div>
           <app-chat-window *ngIf="activeChat as c"
             [chat]="c" [messages]="chatMessages" role="admin" [botEnabled]="botEnabled" [sending]="adminSending"
-            [readonly]="handlerOf(c) !== 'admin'"
-            [readonlyNote]="handlerOf(c) === 'teacher' ? 'The teacher is handling this conversation. Take over to reply.' : 'The assistant is answering. Take over to reply, or turn the chatbot off for manual mode.'"
+            [readonly]="!adminCanReply(c)"
+            [readonlyNote]="adminReadonlyNote(c)"
             emptyNote="No messages yet."
             [placeholder]="'Reply to ' + c.studentName + '…'"
             [title]="c.studentName + ' · ' + c.studentId"
@@ -624,7 +635,10 @@
                     <span class="muted" *ngIf="!st.mustChangePassword && !st.passwordChanged">Initial</span>
                   </td>
                   <td class="nowrap">{{ st.createdAt ? (st.createdAt | date:'MMM d, y') : '—' }}</td>
-                  <td><button class="btn ghost small" (click)="studentDetail = st">View</button></td>
+                  <td class="nowrap">
+                    <button class="btn ghost small" (click)="openStudentDetail(st)">View</button>
+                    <button class="btn ghost small" (click)="openEditStudent(st)">Edit</button>
+                  </td>
                 </tr>
                 <tr *ngIf="!managedStudents.length">
                   <td colspan="7" class="empty-cell">{{ students.length ? 'No students match your search.' : 'No students yet. Use + Add Student.' }}</td>
@@ -1252,10 +1266,92 @@
       <div class="full"><span>Enrolled subjects</span><b>{{ subjectsOf(st).length ? '' : 'None' }}<ng-container *ngFor="let s of subjectsOf(st); let last = last">{{ s.code }} ({{ teacherName(s.teacherUid) }}){{ last ? '' : ', ' }}</ng-container></b></div>
       <div><span>Added</span><b>{{ st.createdAt ? (st.createdAt | date:'MMM d, y h:mm a') : '—' }}</b></div>
       <div><span>Account ID</span><b class="mono">{{ st.uid }}</b></div>
+      <div class="full"><span>Excused / Late – supporting documents</span>
+        <b *ngIf="studentProofs?.loading">Loading…</b>
+        <b *ngIf="studentProofs?.error">{{ studentProofs?.error }}</b>
+        <b *ngIf="studentProofs && !studentProofs.loading && !studentProofs.error && !studentProofs.items.length">None uploaded</b>
+        <ng-container *ngIf="studentProofs && !studentProofs.loading">
+          <button type="button" class="link-btn proof-row" *ngFor="let p of studentProofs.items" (click)="openProofView(st, p)">
+            📎 {{ p.date }} · {{ p.subjectCode }} · {{ p.status }} — {{ p.fileName }}
+          </button>
+        </ng-container>
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn ghost" (click)="studentDetail = null">Close</button>
       <button class="btn primary" (click)="studentDetail = null; go('enrollment')">Manage enrollment</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SUPPORTING PHOTO VIEWER ================= -->
+
+<div class="overlay proof-overlay" *ngIf="proofView as pv" (click)="proofView = null">
+  <div class="modal proof-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="proofView = null" aria-label="Close">×</button>
+    <h2>Supporting Document</h2>
+    <p class="muted">{{ pv.title }} · {{ pv.subtitle }}</p>
+    <img class="proof-img" *ngIf="pv.dataUrl" [src]="pv.dataUrl" [alt]="pv.fileName">
+    <p class="muted" *ngIf="!pv.dataUrl">The photo could not be loaded.</p>
+    <div class="modal-actions">
+      <a class="btn ghost" *ngIf="pv.dataUrl" [href]="pv.dataUrl" [attr.download]="pv.fileName.replace('.png', '.jpg')">Download</a>
+      <button class="btn primary" (click)="proofView = null">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= EDIT STUDENT (ENROLLMENT) ================= -->
+
+<div class="overlay" *ngIf="editStudent as e" (click)="closeEditStudent()">
+  <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <button class="close-btn" (click)="closeEditStudent()" aria-label="Close">×</button>
+    <h2>Edit {{ e.student.fullName }}</h2>
+    <p class="muted">Manage this student's subjects. Their account, login and attendance history stay as they are.</p>
+
+    <div class="au-details">
+      <div><span>Student ID (username)</span><b>{{ e.student.studentId || '—' }}</b></div>
+      <div><span>Full name</span><b>{{ e.student.fullName }}</b></div>
+      <div class="full"><span>Email</span><b>{{ e.student.email || '—' }}</b></div>
+    </div>
+
+    <div class="field">
+      <label for="esYear">Year level</label>
+      <select id="esYear" [(ngModel)]="e.yearLevel" name="esYear">
+        <option value="">Not set</option>
+        <option *ngFor="let y of yearLevels" [value]="y">{{ y }}</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Currently enrolled</label>
+      <div>
+        <span class="muted" *ngIf="!subjectsOf(e.student).length">Not enrolled in any subject.</span>
+        <ng-container *ngFor="let s of subjectsOf(e.student); let last = last">{{ s.code }}{{ s.status === 'archived' ? ' (archived)' : '' }}{{ last ? '' : ', ' }}</ng-container>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Subjects</label>
+      <div class="sm-subjects">
+        <label class="check" *ngFor="let s of activeSubjects">
+          <input type="checkbox" [checked]="e.subjectIds.has(s.id)" (change)="toggleEditSubject(s.id)" [disabled]="editStudentSaving">
+          {{ s.code }} — {{ s.name }} <span class="muted">· {{ teacherName(s.teacherUid) }}</span>
+          <span class="badge published" *ngIf="e.subjectIds.has(s.id) && !s.studentUids.includes(e.student.uid)">Adding</span>
+          <span class="badge dropped" *ngIf="!e.subjectIds.has(s.id) && s.studentUids.includes(e.student.uid)">Removing</span>
+          <span class="muted" *ngIf="s.yearLevel && e.yearLevel && s.yearLevel !== e.yearLevel">({{ s.yearLevel }})</span>
+        </label>
+        <span class="muted" *ngIf="!activeSubjects.length">No subjects yet.</span>
+      </div>
+      <small class="hint">Ticked = enrolled. Each subject's assigned teacher sees the student right away and gets a notification. Removing a subject keeps its attendance history.</small>
+      <small class="hint" *ngIf="archivedSubjectsOf(e.student).length">Archived subjects aren't listed and stay unchanged.</small>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn ghost" (click)="closeEditStudent()" [disabled]="editStudentSaving">Cancel</button>
+      <button class="btn primary" (click)="saveEditStudent()" [disabled]="editStudentSaving">
+        <span class="spinner" *ngIf="editStudentSaving"></span>
+        {{ editStudentSaving ? 'Saving…' : 'Save changes' }}
+      </button>
     </div>
   </div>
 </div>
@@ -1267,7 +1363,7 @@
 
     <button type="button" class="close-btn" (click)="closeTeacherForm()" aria-label="Close">×</button>
     <h2>{{ f.uid ? 'Edit teacher' : 'Add teacher' }}</h2>
-    <p class="muted">{{ f.uid ? 'The new name also appears on the subjects they teach.' : 'Creates their Teacher Login account. Share the username and initial password with the teacher.' }}</p>
+    <p class="muted">{{ f.uid ? 'The new name also appears on the subjects they teach.' : 'Creates their Teacher Login account and emails them a link to their account details.' }}</p>
 
     <div class="field">
       <label for="tFullName">Full name</label>
@@ -1288,11 +1384,22 @@
         <small class="error" *ngIf="teacherFormSubmitted && teacherFormErrors.email">{{ teacherFormErrors.email }}</small>
       </div>
       <div class="field">
-        <label for="tPassword">Initial password</label>
-        <input id="tPassword" name="password" type="password" [(ngModel)]="f.password" maxlength="64" autocomplete="new-password">
-        <small class="hint">At least 6 characters. The teacher can change it with Reset Password on the login page.</small>
-        <small class="error" *ngIf="teacherFormSubmitted && teacherFormErrors.password">{{ teacherFormErrors.password }}</small>
+        <label for="tContact">Contact number <span class="muted">(optional)</span></label>
+        <input id="tContact" name="contactNumber" type="tel" [(ngModel)]="f.contactNumber" maxlength="20" placeholder="e.g. 09171234567" autocomplete="off">
+        <small class="error" *ngIf="teacherFormSubmitted && teacherFormErrors.contactNumber">{{ teacherFormErrors.contactNumber }}</small>
       </div>
+      <div class="field" *ngFor="let slot of [0, 1]">
+        <label [for]="'tSubject' + slot">Subject {{ slot + 1 }}</label>
+        <select [id]="'tSubject' + slot" [name]="'subject' + slot" [(ngModel)]="f.subjectIds[slot]">
+          <option value="">— Select a subject —</option>
+          <option *ngFor="let s of newTeacherSubjectOptions(slot)" [value]="s.id">
+            {{ s.code }} — {{ s.name }}{{ s.status === 'draft' ? ' (draft)' : '' }}
+          </option>
+        </select>
+      </div>
+      <small class="hint">Each teacher handles {{ perTeacher }} subjects. Only subjects without a teacher are listed{{ newTeacherSubjectOptions(0).length ? '' : ' — none are free right now, so assign subjects later in Teacher Assignments' }}.</small>
+      <small class="error" *ngIf="teacherFormSubmitted && teacherFormErrors.subjects">{{ teacherFormErrors.subjects }}</small>
+      <p class="muted">Default password: <b>{{ newTeacherPassword }}</b>. The teacher is automatically emailed a link to their username, password and subjects.</p>
     </ng-container>
     <p class="muted" *ngIf="f.uid">Email: {{ f.email || '—' }} (the login email can't be changed here).</p>
 

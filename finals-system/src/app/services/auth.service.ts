@@ -11,8 +11,15 @@ import {
   browserSessionPersistence,
   updatePassword,
   signOut,
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink,
   User
 } from '@angular/fire/auth';
+
+// Password every teacher account starts with (Admin → Add Teacher). Never
+// written to Firestore; shown on the Teacher Account page until changed.
+export const DEFAULT_TEACHER_PASSWORD = '123456';
 
 import {
   Firestore,
@@ -368,6 +375,43 @@ export class AuthService {
 
   async confirmNewPassword(code: string, newPassword: string): Promise<void> {
     return runInInjectionContext(this.injector, () => confirmPasswordReset(this.auth, code, newPassword));
+  }
+
+  // New-teacher email (free Firebase "sign-in link" email). The link opens
+  // /teacher-account, which signs the teacher in and shows their account
+  // details. Only the teacher's UID goes in the link, never the email.
+  async sendTeacherAccountLink(email: string, teacherUid: string) {
+    return runInInjectionContext(this.injector, () =>
+      sendSignInLinkToEmail(this.auth, email.trim().toLowerCase(), {
+        url: `${window.location.origin}/teacher-account?t=${encodeURIComponent(teacherUid)}`,
+        handleCodeInApp: true
+      })
+    );
+  }
+
+  isTeacherAccountLink(url: string): boolean {
+    return runInInjectionContext(this.injector, () => isSignInWithEmailLink(this.auth, url));
+  }
+
+  // Signs the teacher in with the emailed link.
+  //
+  // Firebase removes the password of an account whose email wasn't verified yet
+  // when it signs in by email link (anti-hijacking rule), which would break
+  // Teacher Login with the default password. So while the teacher still uses
+  // the default password (passwordChanged false), it is set again right after.
+  async openTeacherAccountLink(teacherUid: string, url: string): Promise<User> {
+    return runInInjectionContext(this.injector, async () => {
+      const snap = await getDoc(doc(this.firestore, 'teachers', teacherUid));
+      const data: any = snap.exists() ? snap.data() : null;
+      const email = data?.email || '';
+      if (!email) throw new Error('Teacher not found');
+      await setPersistence(this.auth, browserLocalPersistence);
+      const credential = await signInWithEmailLink(this.auth, email, url);
+      if (data.passwordChanged !== true) {
+        await updatePassword(credential.user, DEFAULT_TEACHER_PASSWORD);
+      }
+      return credential.user;
+    });
   }
 
   async resetPassword(email: string) {

@@ -122,6 +122,8 @@ export interface AttendanceDoc extends AttendanceReason {
   id: string;
   // Set on the records involved in a late → absence conversion (attendanceConversions/{id}).
   lateConversionId: string;
+  // Name of the supporting photo kept in attendanceProofs/{id} ('' when none).
+  proofFileName: string;
   subjectId: string;
   subjectCode: string;
   subjectName: string;
@@ -190,7 +192,8 @@ export function toAttendance(id: string, data: any): AttendanceDoc {
     arrivalTime: data.arrivalTime ?? '',
     scheduledStart: data.scheduledStart ?? '',
     handbookRule: data.handbookRule ?? '',
-    lateConversionId: data.lateConversionId ?? ''
+    lateConversionId: data.lateConversionId ?? '',
+    proofFileName: data.proofFileName ?? ''
   };
 }
 

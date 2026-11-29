@@ -390,7 +390,11 @@
                   <td><span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span></td>
                   <td class="nowrap">{{ formatDate(r.record.date) }}</td>
                   <td class="nowrap">{{ r.scheduledTime }}</td>
-                  <td><span class="status-pill" [ngClass]="r.record.status.toLowerCase()">{{ r.record.status }}</span></td>
+                  <td>
+                    <button type="button" class="status-pill proof-link" *ngIf="hasProof(r.record)" [ngClass]="r.record.status.toLowerCase()"
+                            (click)="openRecordProof(r)" title="View the supporting photo">📎 {{ r.record.status }}</button>
+                    <span class="status-pill" *ngIf="!hasProof(r.record)" [ngClass]="r.record.status.toLowerCase()">{{ r.record.status }}</span>
+                  </td>
                   <td class="nowrap">{{ r.timeIn || '—' }}</td>
                   <td class="rec-remarks">{{ r.remarks || '—' }}</td>
                   <td>
@@ -668,8 +672,9 @@
         <div class="chat-main">
           <app-chat-window *ngIf="activeChat as c"
             [chat]="c" [messages]="chatMessages" role="teacher" [sending]="chatSending"
-            [readonly]="c.handledBy === 'admin'"
-            [readonlyNote]="(c.adminName || 'An administrator') + ' has taken over this conversation. You can read it; replies are paused until it is returned to you.'"
+            [readonly]="!chatCanSend(c)"
+            [readonlyNote]="chatPausedNote(c)"
+            [showTapIn]="chatCanTapIn(c)" [mentionHint]="true" (tapIn)="requestTapIn($event)"
             [title]="c.studentName + ' · ' + c.studentId"
             [subtitle]="c.subjectCode + ' — ' + c.subjectName + ' · includes the assistant\'s earlier messages'"
             [placeholder]="'Reply to ' + c.studentName + '…'"
@@ -1442,15 +1447,56 @@
       </label>
     </ng-container>
 
+    <!-- Supporting photo (optional) — kept privately for the teacher and administrators -->
+    <div class="field proof-field">
+      <span>Upload Supporting Document (Optional)</span>
+      <div class="proof-box">
+        <ng-container *ngIf="reasonProof as p">
+          <span class="proof-name">📎 {{ p.fileName }} <small class="muted">(new)</small></span>
+          <button type="button" class="link-btn" (click)="previewDraftProof()">Preview</button>
+          <button type="button" class="link-btn danger" (click)="removeReasonProof()">Remove</button>
+        </ng-container>
+        <ng-container *ngIf="!reasonProof && reasonSavedProof">
+          <span class="proof-name">📎 {{ reasonSavedProof }} <small class="muted">(saved)</small></span>
+          <button type="button" class="link-btn" (click)="previewSavedProof()">Preview</button>
+          <button type="button" class="link-btn danger" (click)="removeReasonProof()">Remove</button>
+        </ng-container>
+        <span class="muted" *ngIf="!reasonProof && !reasonSavedProof">{{ reasonProofRemoved ? 'The saved photo will be removed when you save.' : 'No photo attached.' }}</span>
+        <label class="btn ghost small proof-pick" [class.disabled]="reasonProofBusy">
+          {{ reasonProofBusy ? 'Processing…' : (reasonProof || reasonSavedProof) ? 'Replace photo' : 'Choose photo' }}
+          <input type="file" [accept]="proofAccept" (change)="onProofFile($event)" [disabled]="reasonProofBusy" hidden>
+        </label>
+      </div>
+      <small class="hint">JPG, JPEG or PNG, up to 10 MB — e.g. a medical certificate or doctor's note. Only you and the administrators can view it. It doesn't change or approve the status.</small>
+      <small class="error" *ngIf="reasonProofError">{{ reasonProofError }}</small>
+    </div>
+
     <div class="modal-actions">
       <button type="button" class="btn ghost" (click)="closeReasonForm()">Cancel</button>
-      <button type="submit" class="btn primary" [disabled]="reasonStatus === 'Late' && !!reasonForm.arrivalTime && !lateCheck.ok">Mark as {{ reasonStatus }}</button>
+      <button type="submit" class="btn primary" [disabled]="reasonProofBusy || (reasonStatus === 'Late' && !!reasonForm.arrivalTime && !lateCheck.ok)">Mark as {{ reasonStatus }}</button>
     </div>
 
     <p class="modal-foot">Saved to Firestore when you click <b>Save Attendance</b>.</p>
 
   </form>
 
+</div>
+
+<!-- ================= SUPPORTING PHOTO VIEWER ================= -->
+
+<div class="overlay proof-overlay" *ngIf="proofView as pv" (click)="closeProofView()">
+  <div class="modal proof-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <button type="button" class="close-btn" (click)="closeProofView()" aria-label="Close">×</button>
+    <h2>Supporting Document</h2>
+    <p class="muted">{{ pv.title }} · {{ pv.subtitle }}</p>
+    <p class="muted" *ngIf="pv.loading">Loading photo…</p>
+    <p class="error" *ngIf="pv.error">{{ pv.error }}</p>
+    <img *ngIf="pv.dataUrl" class="proof-img" [src]="pv.dataUrl" [alt]="pv.fileName">
+    <div class="modal-actions">
+      <a class="btn ghost" *ngIf="pv.dataUrl" [href]="pv.dataUrl" [attr.download]="pv.fileName.replace('.png', '.jpg')">Download</a>
+      <button type="button" class="btn primary" (click)="closeProofView()">Close</button>
+    </div>
+  </div>
 </div>
 
 <!-- ================= TOAST ================= -->

@@ -4,6 +4,15 @@
 // who replies in the same thread. An administrator can switch the assistant
 // off (manual mode: the administrator answers) or take over any single
 // conversation. Chat never changes attendance records.
+//
+// Admin escalation (added on top of the flow above, which stays as it was):
+//  * @Admin mention — a student or teacher writes "@Admin"; the administrators
+//    are alerted and may reply, but the conversation keeps going normally.
+//  * Tap-In — the student or teacher asks an administrator to step in. While
+//    the request waits (tapIn 'requested') the student, the teacher and the
+//    assistant can't send. When an administrator accepts (tapIn 'active',
+//    handledBy 'admin') they can mute/unmute the student and the teacher one
+//    by one, and ending the intervention restores direct messaging.
 
 import {
   AttendancePolicy,
@@ -38,7 +47,20 @@ export interface ChatDoc {
   adminUid: string;
   adminName: string;
   unreadAdmin: number;
+  // Tap-In: '' (none), 'requested' (waiting for an administrator), 'active' (accepted).
+  tapIn: TapInState;
+  tapInBy: 'student' | 'teacher' | '';
+  tapInByName: string;
+  tapInAt: Date | null;
+  // Only apply while an administrator handles the chat (handledBy 'admin').
+  // A plain "Take over" keeps its original behaviour: teacher muted, student not.
+  mutedStudent: boolean;
+  mutedTeacher: boolean;
+  // Last time a student or teacher wrote @Admin.
+  adminMentionedAt: Date | null;
 }
+
+export type TapInState = '' | 'requested' | 'active';
 
 export interface ChatMessage {
   id: string;
@@ -72,7 +94,14 @@ export function toChat(id: string, d: any): ChatDoc {
     handledBy: d.handledBy === 'admin' ? 'admin' : '',
     adminUid: d.adminUid ?? '',
     adminName: d.adminName ?? '',
-    unreadAdmin: Number(d.unreadAdmin) || 0
+    unreadAdmin: Number(d.unreadAdmin) || 0,
+    tapIn: d.tapIn === 'requested' || d.tapIn === 'active' ? d.tapIn : '',
+    tapInBy: d.tapInBy === 'student' || d.tapInBy === 'teacher' ? d.tapInBy : '',
+    tapInByName: d.tapInByName ?? '',
+    tapInAt: d.tapInAt?.toDate?.() ?? null,
+    mutedStudent: d.mutedStudent === true,
+    mutedTeacher: d.mutedTeacher !== false,
+    adminMentionedAt: d.adminMentionedAt?.toDate?.() ?? null
   };
 }
 
@@ -99,9 +128,42 @@ export function botEnabledFrom(d: any): boolean {
 // A takeover wins; a forwarded chat stays with its teacher; otherwise the
 // assistant answers, or the administrator when the assistant is off.
 export function chatHandler(chat: ChatDoc, botEnabled: boolean): ChatHandler {
-  if (chat.handledBy === 'admin') return 'admin';
+  // A waiting Tap-In belongs to the administrators (the assistant stays silent).
+  if (chat.handledBy === 'admin' || chat.tapIn === 'requested') return 'admin';
   if (chat.status === 'escalated') return 'teacher';
   return botEnabled ? 'bot' : 'admin';
+}
+
+// ================= ADMIN ESCALATION =================
+
+// "@Admin" (any case) anywhere in a message.
+export function mentionsAdmin(text: string): boolean {
+  return /(^|\s)@admin\b/i.test(text);
+}
+
+// May this participant send a message right now? (firestore.rules enforces the same.)
+export function canSend(chat: ChatDoc, role: 'student' | 'teacher' | 'admin'): boolean {
+  if (role === 'admin') return chat.tapIn !== 'requested';
+  if (chat.tapIn === 'requested') return false;
+  if (chat.handledBy === 'admin') return role === 'student' ? !chat.mutedStudent : !chat.mutedTeacher;
+  return true;
+}
+
+// Why the input is closed, for the student/teacher chat window.
+export function pausedNote(chat: ChatDoc, role: 'student' | 'teacher'): string {
+  if (chat.tapIn === 'requested') {
+    return `${chat.tapInByName || 'A participant'} requested an administrator (Tap-In). Messaging is paused until an administrator joins.`;
+  }
+  if (chat.handledBy === 'admin') {
+    return `${chat.adminName || 'An administrator'} has ${chat.tapIn === 'active' ? 'muted you in this intervention' : 'taken over this conversation'}. You can read it; ` +
+      `you can reply again when ${chat.tapIn === 'active' ? 'you are unmuted or the intervention ends' : 'it is returned to you'}.`;
+  }
+  return '';
+}
+
+// Tap-In is for a student–teacher conversation that needs an administrator.
+export function canRequestTapIn(chat: ChatDoc): boolean {
+  return chat.status === 'escalated' && !!chat.teacherUid && !chat.tapIn && chat.handledBy !== 'admin';
 }
 
 // ================= AUTOMATED ASSISTANT =================

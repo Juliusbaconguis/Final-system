@@ -287,6 +287,8 @@
       <div class="chat-main">
         <app-chat-window *ngIf="activeChat as c"
           [chat]="c" [messages]="chatMessages" role="student" [sending]="chatSending" [botEnabled]="chatBotEnabled"
+          [readonly]="!chatCanSend(c)" [readonlyNote]="chatPausedNote(c)"
+          [showTapIn]="chatCanTapIn(c)" [mentionHint]="chatHandlerOf(c) === 'teacher'" (tapIn)="requestTapIn($event)"
           emptyNote="Write your question below — an administrator will reply here."
           [title]="c.subjectCode ? c.subjectCode + ' · ' + c.subjectName : (chatHandlerOf(c) === 'admin' ? 'Administrator' : 'Attendance Assistant')"
           [subtitle]="chatHandlerOf(c) === 'teacher' ? 'Your teacher replies here — you\'ll get a notification.' : chatHandlerOf(c) === 'admin' ? 'A school administrator replies here — you\'ll get a notification.' : 'Automated assistant — not a person. Answers use your recorded attendance and the school policy.'"

@@ -139,6 +139,27 @@ export class ChatService {
     });
   }
 
+  // Tap-In: the student or teacher asks an administrator to step in. Posts the
+  // request into the thread and pauses messaging (see canSend in shared/chat.ts).
+  async requestTapIn(chat: ChatDoc, by: 'student' | 'teacher', uid: string, name: string, reason: string): Promise<void> {
+    const text = `🚨 Tap-In requested — ${name} asked an administrator to step in.` + (reason.trim() ? `\nReason: ${reason.trim()}` : '');
+    await this.post(chat.id, uid, [{ sender: by, senderName: name, text }], {
+      tapIn: 'requested',
+      tapInBy: by,
+      tapInByName: name,
+      tapInAt: serverTimestamp(),
+      unreadAdmin: increment(1),
+      ...(by === 'student' ? { unreadTeacher: increment(1) } : { unreadStudent: increment(1) })
+    });
+    await this.logForAdmin(uid, name, chat.id,
+      `Tap-In requested by ${name} (${by}) — ${chat.studentName} (${chat.studentId}) with ${chat.teacherName || 'teacher'}, ${chat.subjectCode}. Messaging is paused until an administrator accepts.`);
+  }
+
+  // Extra chat-summary fields for a student/teacher message that writes @Admin.
+  mentionUpdate(): Record<string, any> {
+    return { adminMentionedAt: serverTimestamp(), unreadAdmin: increment(1) };
+  }
+
   unreadIncrement(by = 1) {
     return increment(by);
   }

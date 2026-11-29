@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   OnInit,
   OnDestroy,
@@ -42,7 +43,7 @@ import { getAuth as getAppAuth, createUserWithEmailAndPassword, signOut as signO
 
 import { environment } from '../../../../environments/environment';
 
-import { AuthService } from '../../../services/auth.service';
+import { AuthService, DEFAULT_TEACHER_PASSWORD } from '../../../services/auth.service';
 
 import { ChatService } from '../../../services/chat.service';
 
@@ -108,8 +109,15 @@ interface TeacherForm {
   fullName: string;
   username: string;
   email: string;
-  password: string;
+  // Optional; shown in the welcome email.
+  contactNumber: string;
+  // Subjects picked in the Add Teacher form (two slots, like Teacher Assignments).
+  subjectIds: string[];
 }
+
+// Every new teacher starts with this password. It is never written to Firestore;
+// the emailed link shows it on the Teacher Account page.
+const NEW_TEACHER_PASSWORD = DEFAULT_TEACHER_PASSWORD;
 
 // enrollmentDrops/{id}: one permanent record per confirmed drop.
 interface EnrollmentDrop {
@@ -278,6 +286,8 @@ export class AdminConsole implements OnInit, OnDestroy {
   private router      = inject(Router);
   private auth        = inject(Auth);
   private firestore   = inject(Firestore);
+  // Refreshes the view after loading supporting photos.
+  private cdr         = inject(ChangeDetectorRef);
   private authService = inject(AuthService);
 
   private unsubs: (() => void)[] = [];
@@ -379,6 +389,15 @@ export class AdminConsole implements OnInit, OnDestroy {
   private dupRun = 0;
   studentDetail: Student | null = null;
 
+  // Supporting photos teachers attached to this student's Excused/Late records
+  // (attendanceProofs, readable by administrators only — plus the subject's teacher).
+  studentProofs: { uid: string; loading: boolean; error: string; items: { id: string; subjectCode: string; date: string; status: string; fileName: string; teacherName: string; dataUrl: string }[] } | null = null;
+  proofView: { title: string; subtitle: string; fileName: string; dataUrl: string } | null = null;
+
+  // Edit Student (Student Management): year level and subject enrollment.
+  editStudent: { student: Student; yearLevel: string; subjectIds: Set<string> } | null = null;
+  editStudentSaving = false;
+
   // ---------- teacher monthly reports ----------
   monthlyReports: TeacherMonthlyReport[] = [];
   mrSearch = '';
@@ -408,7 +427,7 @@ export class AdminConsole implements OnInit, OnDestroy {
   private chatService = inject(ChatService);
   chats: ChatDoc[] = [];
   chatsLoaded = false;
-  chatFilter: 'all' | ChatHandler = 'all';
+  chatFilter: 'all' | ChatHandler | 'tapin' = 'all';
   botEnabled = true;
   botSaving = false;
   adminSending = false;
@@ -1392,12 +1411,12 @@ export class AdminConsole implements OnInit, OnDestroy {
   // ---------- add / edit teacher ----------
 
   openAddTeacher(): void {
-    this.teacherForm = { uid: '', fullName: '', username: '', email: '', password: '' };
+    this.teacherForm = { uid: '', fullName: '', username: '', email: '', contactNumber: '', subjectIds: ['', ''] };
     this.teacherFormSubmitted = false;
   }
 
   openEditTeacher(t: Teacher): void {
-    this.teacherForm = { uid: t.uid, fullName: t.fullName, username: t.username, email: t.email, password: '' };
+    this.teacherForm = { uid: t.uid, fullName: t.fullName, username: t.username, email: t.email, contactNumber: '', subjectIds: [] };
     this.teacherFormSubmitted = false;
   }
 
@@ -1406,9 +1425,19 @@ export class AdminConsole implements OnInit, OnDestroy {
     this.teacherForm = null;
   }
 
-  get teacherFormErrors(): { fullName?: string; username?: string; email?: string; password?: string } {
+  readonly newTeacherPassword = NEW_TEACHER_PASSWORD;
+
+  // Subject choices in the Add Teacher form: active subjects nobody teaches yet,
+  // not picked in an unsaved Teacher Assignments row, not chosen in the other slot.
+  newTeacherSubjectOptions(slot: number): SubjectDoc[] {
+    const pickedElsewhere = new Set(Object.values(this.draftAssignments).flatMap((ids) => ids.filter(Boolean)));
+    const otherSlot = this.teacherForm?.subjectIds[1 - slot];
+    return this.activeSubjects.filter((s) => !s.teacherUid && !pickedElsewhere.has(s.id) && s.id !== otherSlot);
+  }
+
+  get teacherFormErrors(): { fullName?: string; username?: string; email?: string; contactNumber?: string; subjects?: string } {
     const f = this.teacherForm;
-    const errors: { fullName?: string; username?: string; email?: string; password?: string } = {};
+    const errors: { fullName?: string; username?: string; email?: string; contactNumber?: string; subjects?: string } = {};
     if (!f) return errors;
     const name = f.fullName.trim();
     const username = f.username.trim().toLowerCase();
@@ -1419,7 +1448,13 @@ export class AdminConsole implements OnInit, OnDestroy {
       const email = f.email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.';
       else if (this.teachers.some((t) => t.email === email)) errors.email = 'Another teacher already uses this email.';
-      if (f.password.length < 6) errors.password = 'The initial password needs at least 6 characters.';
+      const contact = f.contactNumber.trim();
+      if (contact && !/^\+?[0-9][0-9\s-]{6,18}$/.test(contact)) errors.contactNumber = 'Enter a valid contact number, e.g. 09171234567.';
+      // Required only while a free subject exists, so a teacher can still be
+      // added (and assigned later) when every subject already has a teacher.
+      if (!f.subjectIds.some(Boolean) && this.newTeacherSubjectOptions(0).length) {
+        errors.subjects = 'Assign at least one subject so it appears in the welcome email.';
+      }
     }
     return errors;
   }
@@ -1462,12 +1497,18 @@ export class AdminConsole implements OnInit, OnDestroy {
       let uid = '';
       try {
         const signupAuth = getAppAuth(signupApp);
-        const credential = await createUserWithEmailAndPassword(signupAuth, email, f.password);
+        const credential = await createUserWithEmailAndPassword(signupAuth, email, NEW_TEACHER_PASSWORD);
         uid = credential.user.uid;
         await signOutApp(signupAuth);
       } finally {
         await deleteApp(signupApp);
       }
+
+      // Subjects chosen in the form, re-checked against the live list.
+      const picked = f.subjectIds.filter(Boolean).map((id) => this.subjectById(id)).filter((s): s is SubjectDoc => !!s);
+      const taken = picked.find((s) => !!s.teacherUid);
+      const assign = taken ? [] : picked;
+      const contactNumber = f.contactNumber.trim();
 
       await runInInjectionContext(this.injector, async () => {
         const batch = writeBatch(this.firestore);
@@ -1476,6 +1517,7 @@ export class AdminConsole implements OnInit, OnDestroy {
           username,
           email,
           fullName,
+          contactNumber,
           role: 'teacher',
           photoURL: '',
           passwordChanged: false,
@@ -1483,14 +1525,28 @@ export class AdminConsole implements OnInit, OnDestroy {
           createdAt: serverTimestamp(),
           createdBy: this.uid
         });
-        this.logActivity(batch, 'assignment', `Added teacher ${fullName} (${username}).`);
+        // Same writes as Teacher Assignments → Save & notify.
+        for (const s of assign) {
+          batch.update(doc(this.firestore, 'subjects', s.id), { teacherUid: uid, teacherName: fullName, updatedAt: serverTimestamp() });
+          this.queueAssignmentNotice(batch, uid, s, 'assigned');
+        }
+        this.logActivity(batch, 'assignment', `Added teacher ${fullName} (${username})` +
+          (assign.length ? `, assigned ${assign.map((s) => s.code).join(', ')}.` : '.'));
         await batch.commit();
       });
+
+      // The account is saved; now the email (free Firebase sign-in link, sent
+      // once here). The link opens the Teacher Account page with the details.
+      const emailError = await this.sendTeacherAccountEmail(email, uid);
 
       this.zone.run(() => {
         this.teacherSaving = false;
         this.teacherForm = null;
-        this.toast(`${fullName} can now sign in at Teacher Login with "${username}". Assign two subjects below.`, 'success');
+        const base = `${fullName} can now sign in at Teacher Login with "${username}" and the default password ${NEW_TEACHER_PASSWORD}.`;
+        const note = taken ? ` ${taken.code} was just assigned to another teacher, so assign subjects below.` : '';
+        this.toast(emailError
+          ? `${base}${note} The welcome email could not be sent: ${emailError}`
+          : `${base}${note} A link to their account details was emailed to ${email}.`, emailError ? 'error' : 'success');
       });
 
     } catch (error: any) {
@@ -1508,6 +1564,23 @@ export class AdminConsole implements OnInit, OnDestroy {
       });
     }
 
+  }
+
+  // Firebase Authentication's own sign-in link email — free, no backend needed.
+  // Returns '' when it was sent, otherwise a short reason to show the admin.
+  private async sendTeacherAccountEmail(email: string, teacherUid: string): Promise<string> {
+    try {
+      await this.authService.sendTeacherAccountLink(email, teacherUid);
+      return '';
+    } catch (error: any) {
+      console.error('TEACHER EMAIL ERROR:', error);
+      const code = String(error?.code || '');
+      if (code === 'auth/operation-not-allowed') return 'turn on "Email link (passwordless sign-in)" in Firebase Console → Authentication → Sign-in method → Email/Password.';
+      if (code === 'auth/unauthorized-continue-uri') return 'add this site\'s domain under Firebase Console → Authentication → Settings → Authorized domains.';
+      if (code === 'auth/too-many-requests' || code === 'auth/quota-exceeded') return 'the daily email limit was reached. Try again tomorrow.';
+      if (code === 'auth/network-request-failed') return 'network error.';
+      return error?.message || 'unknown error.';
+    }
   }
 
   // ---------- deactivate / reactivate ----------
@@ -1905,6 +1978,198 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   get newStudentCount(): number {
     return this.students.filter((s) => this.isNewStudent(s)).length;
+  }
+
+  // ---------- view student: supporting photos ----------
+
+  openStudentDetail(st: Student): void {
+    this.studentDetail = st;
+    this.loadStudentProofs(st.uid);
+  }
+
+  private async loadStudentProofs(uid: string): Promise<void> {
+    this.studentProofs = { uid, loading: true, error: '', items: [] };
+    try {
+      const snap = await runInInjectionContext(this.injector, () =>
+        getDocs(query(collection(this.firestore, 'attendanceProofs'), where('studentUid', '==', uid))));
+      if (this.studentProofs?.uid !== uid) return;
+      this.studentProofs = {
+        uid, loading: false, error: '',
+        items: snap.docs.map((d) => {
+          const p: any = d.data();
+          return { id: d.id, subjectCode: p.subjectCode || '', date: p.date || '', status: p.status || '', fileName: p.fileName || 'photo.jpg', teacherName: p.teacherName || '', dataUrl: p.dataUrl || '' };
+        }).sort((a, b) => b.date.localeCompare(a.date))
+      };
+    } catch (error) {
+      console.error('PROOFS LOAD ERROR:', error);
+      if (this.studentProofs?.uid === uid) this.studentProofs = { uid, loading: false, error: 'Supporting documents could not be loaded.', items: [] };
+    }
+    this.cdr.markForCheck();
+    this.cdr.detectChanges();
+  }
+
+  openProofView(st: Student, p: { subjectCode: string; date: string; status: string; fileName: string; teacherName: string; dataUrl: string }): void {
+    this.proofView = {
+      title: `${st.fullName} · ${p.status}`,
+      subtitle: `${p.subjectCode} · ${p.date}${p.teacherName ? ' · uploaded by ' + p.teacherName : ''}`,
+      fileName: p.fileName,
+      dataUrl: p.dataUrl
+    };
+  }
+
+  // ---------- edit student (enrollment) ----------
+  // Enrollment lives on subjects/{id}.studentUids — the same field the Student
+  // Enrollment page and Add Student use — so each subject's assigned teacher
+  // sees the change live. The student record, login and attendance are untouched.
+
+  openEditStudent(st: Student): void {
+    this.editStudent = {
+      student: st,
+      yearLevel: st.yearLevel,
+      subjectIds: new Set(this.activeSubjects.filter((s) => s.studentUids.includes(st.uid)).map((s) => s.id))
+    };
+  }
+
+  closeEditStudent(): void {
+    if (!this.editStudentSaving) this.editStudent = null;
+  }
+
+  // A Set, so the same subject can never be picked twice.
+  toggleEditSubject(id: string): void {
+    const e = this.editStudent;
+    if (!e) return;
+    if (e.subjectIds.has(id)) e.subjectIds.delete(id);
+    else e.subjectIds.add(id);
+    e.subjectIds = new Set(e.subjectIds);
+  }
+
+  // Compared with the live subject list, so a subject enrolled meanwhile isn't added twice.
+  get editStudentChanges(): { added: SubjectDoc[]; removed: SubjectDoc[]; yearChanged: boolean } {
+    const e = this.editStudent;
+    if (!e) return { added: [], removed: [], yearChanged: false };
+    const uid = e.student.uid;
+    return {
+      added: this.activeSubjects.filter((s) => e.subjectIds.has(s.id) && !s.studentUids.includes(uid)),
+      removed: this.activeSubjects.filter((s) => !e.subjectIds.has(s.id) && s.studentUids.includes(uid)),
+      yearChanged: (e.yearLevel || '') !== (e.student.yearLevel || '')
+    };
+  }
+
+  // Archived subjects stay as they are (not editable here).
+  archivedSubjectsOf(st: Student): SubjectDoc[] {
+    return this.subjects.filter((s) => s.status === 'archived' && s.studentUids.includes(st.uid));
+  }
+
+  saveEditStudent(): void {
+
+    const e = this.editStudent;
+    if (!e || this.editStudentSaving) return;
+
+    const { added, removed, yearChanged } = this.editStudentChanges;
+
+    if (!added.length && !removed.length && !yearChanged) {
+      this.toast('No changes to save.', 'error');
+      return;
+    }
+
+    if (removed.length) {
+      this.askConfirm({
+        title: `Remove ${e.student.fullName} from ${removed.map((s) => s.code).join(', ')}?`,
+        message: `Their attendance history in ${removed.length === 1 ? 'that subject' : 'those subjects'} is kept. ` +
+          (added.length ? `They will also be enrolled in ${added.map((s) => s.code).join(', ')}. ` : '') +
+          'The assigned teachers are notified.',
+        confirmLabel: 'Save changes',
+        danger: true,
+        action: () => this.commitEditStudent()
+      });
+      return;
+    }
+
+    this.commitEditStudent();
+
+  }
+
+  private async commitEditStudent(): Promise<void> {
+
+    const e = this.editStudent;
+    if (!e) return;
+
+    const st = e.student;
+    const { added, removed, yearChanged } = this.editStudentChanges;
+    const when = new Date().toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const who = `${st.fullName}${st.studentId ? ' (' + st.studentId + ')' : ''}`;
+
+    this.editStudentSaving = true;
+
+    try {
+
+      await runInInjectionContext(this.injector, async () => {
+
+        const batch = writeBatch(this.firestore);
+
+        if (yearChanged) batch.update(doc(this.firestore, 'users', st.uid), { yearLevel: e.yearLevel });
+
+        // arrayUnion/arrayRemove change only this student's entry in each subject.
+        for (const s of added) {
+          batch.update(doc(this.firestore, 'subjects', s.id), { studentUids: arrayUnion(st.uid), updatedAt: serverTimestamp() });
+          // Only the teacher assigned to this subject; fixed ID per subject + student,
+          // so saving again updates the same notice instead of adding another.
+          if (s.teacherUid) {
+            batch.set(doc(this.firestore, 'notifications', `enroll_${s.id}_${st.uid}`), {
+              type: 'studentAdded', targetUid: s.teacherUid, targetRole: 'teacher',
+              subjectId: s.id, subjectCode: s.code, subjectName: s.name,
+              studentUid: st.uid, studentName: st.fullName, studentId: st.studentId,
+              title: 'New Student Enrollment',
+              message: `${who} has been newly enrolled in ${s.code} — ${s.name} on ${when}. The student has been added to your subject's student list.`,
+              read: false, createdAt: serverTimestamp(), createdBy: this.uid
+            });
+          }
+        }
+
+        for (const s of removed) {
+          batch.update(doc(this.firestore, 'subjects', s.id), { studentUids: arrayRemove(st.uid), updatedAt: serverTimestamp() });
+          if (s.teacherUid) {
+            batch.set(doc(this.firestore, 'notifications', `unenroll_${s.id}_${st.uid}`), {
+              type: 'studentDropped', targetUid: s.teacherUid, targetRole: 'teacher',
+              subjectId: s.id, subjectCode: s.code, subjectName: s.name,
+              studentUid: st.uid, studentName: st.fullName, studentId: st.studentId,
+              title: `Student removed · ${s.code}`,
+              message: `${who} was removed from ${s.code} — ${s.name} on ${when}. Their earlier attendance records are kept.`,
+              read: false, createdAt: serverTimestamp(), createdBy: this.uid
+            });
+          }
+        }
+
+        const parts = [
+          ...(added.length ? [`enrolled in ${added.map((s) => s.code).join(', ')}`] : []),
+          ...(removed.length ? [`removed from ${removed.map((s) => s.code).join(', ')}`] : []),
+          ...(yearChanged ? [`year level set to ${e.yearLevel || 'none'}`] : [])
+        ];
+        this.logActivity(batch, 'enrollment', `Edited ${who}: ${parts.join('; ')}.`);
+
+        await batch.commit();
+
+      });
+
+      const unassigned = added.filter((s) => !s.teacherUid).map((s) => s.code);
+
+      this.zone.run(() => {
+        if (yearChanged) st.yearLevel = e.yearLevel;
+        this.editStudentSaving = false;
+        this.editStudent = null;
+        this.toast(`Saved ${st.fullName}'s enrollment.` +
+          (added.some((s) => s.teacherUid) ? ' The assigned teachers were notified.' : '') +
+          (unassigned.length ? ` ${unassigned.join(', ')} has no teacher yet, so no one was notified for it.` : ''), 'success');
+      });
+
+    } catch (error) {
+      console.error('EDIT STUDENT ERROR:', error);
+      this.zone.run(() => {
+        this.editStudentSaving = false;
+        this.toast(`Could not save ${st.fullName}'s changes. Nothing was changed — please try again.`, 'error');
+      });
+    }
+
   }
 
   subjectsOf(s: Student): SubjectDoc[] {
@@ -2427,7 +2692,7 @@ export class AdminConsole implements OnInit, OnDestroy {
   get filteredChats(): ChatDoc[] {
     const q = this.chatSearch.trim().toLowerCase();
     return this.chats.filter((c) =>
-      (this.chatFilter === 'all' || this.handlerOf(c) === this.chatFilter) &&
+      (this.chatFilter === 'all' || (this.chatFilter === 'tapin' ? !!c.tapIn : this.handlerOf(c) === this.chatFilter)) &&
       (!q || c.studentName.toLowerCase().includes(q) || c.studentId.includes(q) ||
         c.subjectCode.toLowerCase().includes(q) || c.teacherName.toLowerCase().includes(q))
     );
@@ -2441,9 +2706,27 @@ export class AdminConsole implements OnInit, OnDestroy {
     return this.chats.filter((c) => this.handlerOf(c) === 'admin').length;
   }
 
-  // Student messages waiting for an administrator.
+  // Messages waiting for an administrator (incl. @Admin mentions and Tap-In requests).
   get adminUnread(): number {
-    return this.chats.reduce((sum, c) => sum + (this.handlerOf(c) === 'admin' ? c.unreadAdmin : 0), 0);
+    return this.chats.reduce((sum, c) => sum + (this.handlerOf(c) === 'admin' || c.adminMentionedAt ? c.unreadAdmin : 0), 0);
+  }
+
+  // Tap-In requests still waiting for an administrator.
+  get tapInWaitingCount(): number {
+    return this.chats.filter((c) => c.tapIn === 'requested').length;
+  }
+
+  // The administrator may write when handling the chat, or when a student or
+  // teacher @mentioned them (a reply that doesn't pause the conversation).
+  adminCanReply(c: ChatDoc): boolean {
+    return c.tapIn !== 'requested' && (this.handlerOf(c) === 'admin' || !!c.adminMentionedAt);
+  }
+
+  adminReadonlyNote(c: ChatDoc): string {
+    if (c.tapIn === 'requested') return `${c.tapInByName || 'A participant'} requested a Tap-In. Accept it above to join and reply.`;
+    return this.handlerOf(c) === 'teacher'
+      ? 'The student and teacher are talking directly. Take over to reply, or reply when someone @mentions the administrators.'
+      : 'The assistant is answering. Take over to reply, or turn the chatbot off for manual mode.';
   }
 
   handlerOf(c: ChatDoc): ChatHandler {
@@ -2505,16 +2788,45 @@ export class AdminConsole implements OnInit, OnDestroy {
   }
 
   // Hand it back to whoever had it before (teacher, assistant, or manual mode).
+  // For a Tap-In this ends the intervention and restores direct messaging.
   async release(c: ChatDoc): Promise<void> {
     const back = c.status === 'escalated' ? (c.teacherName || 'the teacher') : this.botEnabled ? 'the Attendance Assistant' : 'the administrators';
-    await this.adminPost(c, `${this.adminName} has returned this conversation to ${back}.`,
-      { handledBy: '', adminUid: '', adminName: '' },
-      `${this.adminName} returned ${c.studentName}'s conversation to ${back}.`);
+    const tapIn = !!c.tapIn;
+    await this.adminPost(c,
+      tapIn
+        ? `${this.adminName} ended the administrator intervention. ${c.studentName} and ${c.teacherName || 'the teacher'} can message each other directly again.`
+        : `${this.adminName} has returned this conversation to ${back}.`,
+      { handledBy: '', adminUid: '', adminName: '', tapIn: '', tapInBy: '', tapInByName: '', mutedStudent: false, mutedTeacher: true },
+      tapIn
+        ? `${this.adminName} ended the Tap-In intervention in ${c.studentName}'s conversation with ${c.teacherName || 'the teacher'} (${c.subjectCode}).`
+        : `${this.adminName} returned ${c.studentName}'s conversation to ${back}.`,
+      tapIn);
+  }
+
+  // Accept a Tap-In: the administrator takes control; both participants start unmuted.
+  async acceptTapIn(c: ChatDoc): Promise<void> {
+    if (c.tapIn !== 'requested') return;
+    await this.adminPost(c,
+      `${this.adminName} (administrator) accepted the Tap-In request and joined this conversation. Messaging is open again; the administrator may mute participants while resolving the issue.`,
+      { handledBy: 'admin', adminUid: this.uid, adminName: this.adminName, takenOverAt: serverTimestamp(), tapIn: 'active', mutedStudent: false, mutedTeacher: false },
+      `${this.adminName} accepted the Tap-In in ${c.studentName}'s conversation with ${c.teacherName || 'the teacher'} (${c.subjectCode}).`,
+      true);
+  }
+
+  // Mute or unmute one participant while handling the conversation.
+  async setMute(c: ChatDoc, who: 'student' | 'teacher', muted: boolean): Promise<void> {
+    if (c.handledBy !== 'admin') return;
+    const name = who === 'student' ? c.studentName : (c.teacherName || 'the teacher');
+    await this.adminPost(c,
+      muted ? `${this.adminName} muted ${name}. They can read the conversation but can't reply for now.` : `${this.adminName} unmuted ${name}. They can reply again.`,
+      who === 'student' ? { mutedStudent: muted } : { mutedTeacher: muted },
+      `${this.adminName} ${muted ? 'muted' : 'unmuted'} ${name} in ${c.studentName}'s conversation (${c.subjectCode || 'no subject'}).`,
+      true);
   }
 
   sendAdminChat(text: string): void {
     const c = this.activeChat;
-    if (!c || this.handlerOf(c) !== 'admin') return;
+    if (!c || !this.adminCanReply(c)) return;
     this.adminPost(c, text, {}, '', true);
   }
 
@@ -2522,10 +2834,13 @@ export class AdminConsole implements OnInit, OnDestroy {
     if (this.adminSending) return;
     this.adminSending = true;
     try {
+      // In a student–teacher conversation the teacher sees administrator messages too.
+      const withTeacher = c.status === 'escalated' && !!c.teacherUid;
       await this.chatService.post(c.id, this.uid, [{ sender: 'admin', senderName: this.adminName, text }], {
         ...update,
         unreadAdmin: 0,
-        unreadStudent: this.chatService.unreadIncrement()
+        unreadStudent: this.chatService.unreadIncrement(),
+        ...(withTeacher ? { unreadTeacher: this.chatService.unreadIncrement() } : {})
       });
       if (notify) {
         this.chatService.notify(`chat_${c.id}_student`, {
@@ -2534,6 +2849,14 @@ export class AdminConsole implements OnInit, OnDestroy {
           message: `"${text.slice(0, 160)}"`,
           createdBy: this.uid
         });
+        if (withTeacher) {
+          this.chatService.notify(`chat_${c.id}_teacher_admin`, {
+            type: 'chatReply', targetUid: c.teacherUid, targetRole: 'teacher', chatId: c.id, subjectId: c.subjectId,
+            title: `Chat Support · ${this.adminName} (administrator) · ${c.subjectCode}`,
+            message: `"${text.slice(0, 160)}"`,
+            createdBy: this.uid
+          });
+        }
       }
       if (log) this.chatService.logForAdmin(this.uid, this.adminName, c.id, log);
       this.zone.run(() => (this.adminSending = false));

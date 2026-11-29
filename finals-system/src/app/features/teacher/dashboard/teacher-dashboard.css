@@ -1944,3 +1944,15 @@ th.num, td.num { text-align: center; }
 @media (max-width: 700px) {
   .switch-chip { flex: 1 1 100%; }
 }
+
+/* ===== Supporting photo (Excused / Late) ===== */
+.proof-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px dashed #cbd5e1; border-radius: 12px; }
+.proof-name { font-size: 13px; font-weight: 600; word-break: break-all; }
+.proof-pick { cursor: pointer; margin-left: auto; }
+.proof-pick.disabled { opacity: .5; pointer-events: none; }
+button.status-pill.proof-link { border: none; cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.proof-overlay { z-index: 1200; }
+.proof-modal { max-width: 720px; }
+.proof-img { display: block; max-width: 100%; max-height: 65vh; margin: 8px auto 0; border-radius: 10px; border: 1px solid #e2e8f0; object-fit: contain; }
+.proof-box .link-btn { margin-top: 0; }
+.proof-box .link-btn.danger { color: #b91c1c; }

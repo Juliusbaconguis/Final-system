@@ -1815,3 +1815,13 @@ tr.sm-new td { background: #f0fdf4; }
 .dup-warning small { color: #78350f; }
 .dup-warning.block { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 .dup-warning .check { margin-top: 4px; font-weight: 600; color: #78350f; }
+
+/* Chat Support: Tap-In and @Admin mention tags */
+.badge.tapin-tag { background: #fef3c7; color: #92400e; }
+.badge.mention-tag { background: #e0f2fe; color: #0369a1; }
+
+/* Supporting photos (Excused / Late) in the student View */
+.au-details .proof-row { display: block; margin: 4px 0 0; text-align: left; font-size: 13px; }
+.proof-overlay { z-index: 1200; }
+.proof-modal { max-width: 720px; }
+.proof-img { display: block; max-width: 100%; max-height: 65vh; margin: 8px auto 0; border-radius: 10px; border: 1px solid #e2e8f0; object-fit: contain; }

@@ -28,7 +28,11 @@ import {
   chatHandler,
   ChatMessage,
   botGreeting,
-  botRespond
+  botRespond,
+  canRequestTapIn,
+  canSend,
+  mentionsAdmin,
+  pausedNote
 } from '../../../shared/chat';
 
 import {
@@ -1575,24 +1579,39 @@ implements OnInit, OnDestroy {
     const chat = this.activeChat;
     if (!chat || this.chatSending) return;
 
+    // Paused by a waiting Tap-In, or muted by the administrator.
+    if (!canSend(chat, 'student')) {
+      this.toast(pausedNote(chat, 'student') || 'Messaging is paused in this conversation right now.', 'error');
+      return;
+    }
+
     this.chatSending = true;
 
     const mine = { sender: 'student' as const, senderName: this.student.fullName, text };
+
+    // "@Admin" alerts the administrators; the conversation carries on as normal.
+    const mention = mentionsAdmin(text);
+    const mentionUpdate = mention ? this.chatService.mentionUpdate() : {};
 
     try {
 
       const handler = chatHandler(chat, this.chatBotEnabled);
 
       if (handler === 'admin') {
-        // An administrator answers (takeover or assistant switched off).
-        await this.chatService.post(chat.id, this.uid, [mine], { unreadAdmin: this.chatService.unreadIncrement() });
+        // An administrator answers (takeover, Tap-In intervention or assistant switched off).
+        // During a Tap-In intervention the teacher is in the conversation too.
+        await this.chatService.post(chat.id, this.uid, [mine], {
+          ...mentionUpdate,
+          unreadAdmin: this.chatService.unreadIncrement(),
+          ...(chat.tapIn === 'active' && chat.teacherUid ? { unreadTeacher: this.chatService.unreadIncrement() } : {})
+        });
         if (!chat.unreadAdmin) {
           this.chatService.logForAdmin(this.uid, this.student.fullName, chat.id,
             `Chat Support: ${this.student.fullName} (${this.student.studentId}) is waiting for an administrator reply.`);
         }
       } else if (handler === 'teacher') {
         // With a teacher: deliver the message and ping the teacher.
-        await this.chatService.post(chat.id, this.uid, [mine], { unreadTeacher: this.chatService.unreadIncrement() });
+        await this.chatService.post(chat.id, this.uid, [mine], { ...mentionUpdate, unreadTeacher: this.chatService.unreadIncrement() });
         this.chatService.notify(`chat_${chat.id}_teacher`, {
           type: 'chatMessage', targetUid: chat.teacherUid, targetRole: 'teacher', chatId: chat.id, subjectId: chat.subjectId,
           title: `Chat Support · new message (${chat.subjectCode})`,
@@ -1612,7 +1631,7 @@ implements OnInit, OnDestroy {
             .map((r) => ({ date: r.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), arrivalTime: r.arrivalTime ?? '' }))
         });
 
-        const update: Record<string, any> = {};
+        const update: Record<string, any> = { ...mentionUpdate };
         if (reply.subject) {
           Object.assign(update, { subjectId: reply.subject.id, subjectCode: reply.subject.code, subjectName: reply.subject.name });
         }
@@ -1644,6 +1663,11 @@ implements OnInit, OnDestroy {
         }
       }
 
+      if (mention) {
+        this.chatService.logForAdmin(this.uid, this.student.fullName, chat.id,
+          `@Admin mentioned by ${this.student.fullName} (${this.student.studentId}) in Chat Support${chat.subjectCode ? ' (' + chat.subjectCode + ')' : ''}: "${text.slice(0, 140)}"`);
+      }
+
       this.zone.run(() => (this.chatSending = false));
 
     } catch (error) {
@@ -1654,6 +1678,44 @@ implements OnInit, OnDestroy {
       });
     }
 
+  }
+
+  chatCanSend(chat: ChatDoc): boolean {
+    return canSend(chat, 'student');
+  }
+
+  chatPausedNote(chat: ChatDoc): string {
+    return pausedNote(chat, 'student');
+  }
+
+  chatCanTapIn(chat: ChatDoc): boolean {
+    return canRequestTapIn(chat);
+  }
+
+  // Ask an administrator to step in; messaging pauses until one accepts.
+  async requestTapIn(reason: string): Promise<void> {
+    const chat = this.activeChat;
+    if (!chat || this.chatSending || !canRequestTapIn(chat)) return;
+    this.chatSending = true;
+    try {
+      await this.chatService.requestTapIn(chat, 'student', this.uid, this.student.fullName, reason);
+      this.chatService.notify(`chat_${chat.id}_teacher`, {
+        type: 'chatMessage', targetUid: chat.teacherUid, targetRole: 'teacher', chatId: chat.id, subjectId: chat.subjectId,
+        title: `Chat Support · Tap-In requested (${chat.subjectCode})`,
+        message: `${this.student.fullName} asked an administrator to step in. Messaging is paused until an administrator joins.`,
+        createdBy: this.uid
+      });
+      this.zone.run(() => {
+        this.chatSending = false;
+        this.toast('Tap-In requested. An administrator has been notified — messaging is paused until they join.', 'success');
+      });
+    } catch (error) {
+      console.error('TAP-IN ERROR:', error);
+      this.zone.run(() => {
+        this.chatSending = false;
+        this.toast('Could not request a Tap-In. Please try again.', 'error');
+      });
+    }
   }
 
   // ================= MY REPORTS =================

@@ -1,0 +1,63 @@
+<div class="container">
+
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <div class="card">
+
+    <div class="brand">
+
+      <div class="logo">
+        <img
+          *ngIf="!logoFailed"
+          src="ustp-logo.png"
+          alt="USTP logo"
+          (error)="logoFailed = true">
+        <span *ngIf="logoFailed" class="logo-fallback">USTP</span>
+      </div>
+
+      <p class="school">University of Science and Technology<br>of Southern Philippines</p>
+
+      <h2>Teacher Account</h2>
+
+      <p class="subtitle" *ngIf="state === 'ready'">Welcome, {{ fullName }}! Here are your account details.</p>
+
+    </div>
+
+    <p class="rp-status" *ngIf="state === 'checking'">Opening your account details…</p>
+
+    <ng-container *ngIf="state === 'ready'">
+
+      <dl class="ta-info">
+        <dt>Full name</dt><dd>{{ fullName }}</dd>
+        <dt>Username</dt><dd class="mono">{{ username }}</dd>
+        <dt>Password</dt>
+        <dd class="mono" *ngIf="!passwordChanged">{{ defaultPassword }}</dd>
+        <dd *ngIf="passwordChanged">You already changed it — use your current password.</dd>
+        <dt>Email</dt><dd>{{ email }}</dd>
+        <dt>Contact number</dt><dd>{{ contactNumber || '—' }}</dd>
+      </dl>
+
+      <p class="ta-heading">Assigned subjects</p>
+      <ul class="ta-subjects">
+        <li *ngFor="let s of subjects">
+          <b>{{ s.code }}</b> — {{ s.name }}
+          <small *ngIf="s.details">{{ s.details }}</small>
+          <small *ngIf="s.schedule">{{ s.schedule }}</small>
+        </li>
+        <li *ngIf="!subjects.length" class="muted">No subjects assigned yet.</li>
+      </ul>
+
+      <p class="rp-status">Sign in at Teacher Login with your username and password.</p>
+
+      <button type="button" class="btn primary" (click)="goToDashboard()">Go to Teacher Dashboard</button>
+
+    </ng-container>
+
+    <ng-container *ngIf="state === 'invalid'">
+      <p class="rp-status bad">{{ invalidReason }}</p>
+      <button type="button" class="btn primary" (click)="goToLogin()">Go to Teacher Login</button>
+    </ng-container>
+
+  </div>
+
+</div>

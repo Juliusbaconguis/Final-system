@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="2166" viewBox="0 0 1240 2166">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9Z" fill="#1f2a6e"/></marker></defs>
+<rect width="1240" height="2166" fill="#ffffff"/>
+<rect x="0" y="0" width="1240" height="104" fill="#0f766e"/>
+<text x="48" y="44" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#ffffff">Teacher Flowchart</text>
+<text x="48" y="78" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="#ffffff" opacity="0.9">Login, attendance recording, corrections and reports</text>
+<text x="1192" y="44" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#ffffff" opacity="0.85" text-anchor="end">USTP Student Attendance System</text>
+<text x="1192" y="66" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#ffffff" opacity="0.75" text-anchor="end">Firebase Authentication + Cloud Firestore</text>
+<rect x="290.0" y="140" width="260" height="54" rx="27.0" fill="#1f2a6e"/>
+<text x="420" y="167.0" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Start</text>
+<line x1="420" y1="194" x2="420" y2="230" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="250.0" y="234" width="340" height="54" rx="10" fill="#ffffff" stroke="#1f2a6e" stroke-width="1.6"/>
+<text x="420" y="261.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Open the system and choose Teacher</text>
+<line x1="420" y1="288" x2="420" y2="324" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="250.0" y="328" width="340" height="54" rx="10" fill="#ffffff" stroke="#1f2a6e" stroke-width="1.6"/>
+<text x="420" y="355.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Enter teacher username and password</text>
+<line x1="420" y1="382" x2="420" y2="418" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<polygon points="420,422 570.0,474.0 420,526 270.0,474.0" fill="#fff4dc" stroke="#b7791f" stroke-width="1.8"/>
+<text x="420" y="464.5" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#121833" text-anchor="middle" dominant-baseline="central">Correct login and</text>
+<text x="420" y="483.5" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#121833" text-anchor="middle" dominant-baseline="central">account active?</text>
+<rect x="710.0" y="442.0" width="380" height="62" rx="10" fill="#fdecec" stroke="#c53030" stroke-width="1.6"/>
+<text x="900" y="463.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Show error (deactivated accounts are</text>
+<text x="900" y="482.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">blocked)</text>
+<line x1="570.0" y1="474.0" x2="706" y2="474.0" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<text x="638.0" y="462.0" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#5b6380" text-anchor="middle" dominant-baseline="central">No</text>
+<path d="M 900 442.0 L 900 400 L 444 400" fill="none" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<text x="432" y="544" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#5b6380" dominant-baseline="central">Yes</text>
+<line x1="420" y1="526" x2="420" y2="566" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="410.0" y="570" width="420" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="597.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#121833" text-anchor="middle" dominant-baseline="central">Teacher Dashboard</text>
+<text x="634.0" y="658" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#5b6380" text-anchor="start" dominant-baseline="central">Choose any page from the sidebar</text>
+<line x1="228.0" y1="684" x2="1012.0" y2="684" stroke="#1f2a6e" stroke-width="2"/>
+<line x1="620.0" y1="624" x2="620.0" y2="684" stroke="#1f2a6e" stroke-width="2"/>
+<line x1="228.0" y1="684" x2="228.0" y2="710" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="48.0" y="714" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="741.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Dashboard Overview</text>
+<line x1="228.0" y1="768" x2="228.0" y2="794" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="798" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="819.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">See assigned subjects and enrolled</text>
+<text x="228.0" y="838.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">students</text>
+<line x1="228.0" y1="860" x2="228.0" y2="886" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="890" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="911.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">See today&#x27;s classes and attendance</text>
+<text x="228.0" y="930.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">status</text>
+<line x1="228.0" y1="952" x2="228.0" y2="978" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="982" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1009.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Open a subject to view its students</text>
+<line x1="620.0" y1="684" x2="620.0" y2="710" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="440.0" y="714" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="741.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Take Attendance</text>
+<line x1="620.0" y1="768" x2="620.0" y2="794" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="798" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="825.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Choose subject and class session</text>
+<line x1="620.0" y1="852" x2="620.0" y2="878" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="882" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="909.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Mark Present, Late, Absent or Excused</text>
+<line x1="620.0" y1="936" x2="620.0" y2="962" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="966" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="987.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Late must reach the 25% rule; Excused</text>
+<text x="620.0" y="1006.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">needs a reason</text>
+<line x1="620.0" y1="1028" x2="620.0" y2="1054" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="1058" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1085.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Save; each student is notified</text>
+<line x1="1012.0" y1="684" x2="1012.0" y2="710" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="832.0" y="714" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="741.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Attendance Records</text>
+<line x1="1012.0" y1="768" x2="1012.0" y2="794" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="798" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="825.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Pick a subject or view all subjects</text>
+<line x1="1012.0" y1="852" x2="1012.0" y2="878" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="882" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="903.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Search student, filter by date, month,</text>
+<text x="1012.0" y="922.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">status</text>
+<line x1="1012.0" y1="944" x2="1012.0" y2="970" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="974" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1001.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Edit a record with a required reason</text>
+<line x1="1012.0" y1="1028" x2="1012.0" y2="1054" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="1058" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1085.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Saved to audit trail; student notified</text>
+<line x1="228.0" y1="1152" x2="1012.0" y2="1152" stroke="#1f2a6e" stroke-width="2" stroke-dasharray="6 5"/>
+<line x1="228.0" y1="1152" x2="228.0" y2="1178" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="48.0" y="1182" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1209.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Export Monthly Report</text>
+<line x1="228.0" y1="1236" x2="228.0" y2="1262" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="1266" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1293.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Choose month, subject and student</text>
+<line x1="228.0" y1="1320" x2="228.0" y2="1346" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="1350" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1371.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">PDF with counts, percentages, daily</text>
+<text x="228.0" y="1390.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">and weekly charts</text>
+<line x1="228.0" y1="1412" x2="228.0" y2="1438" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="1442" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1469.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">PDF downloads and is sent to the admin</text>
+<line x1="620.0" y1="1152" x2="620.0" y2="1178" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="440.0" y="1182" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1209.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Student Reports</text>
+<line x1="620.0" y1="1236" x2="620.0" y2="1262" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="1266" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1287.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Read the student&#x27;s attendance error</text>
+<text x="620.0" y="1306.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">report</text>
+<line x1="620.0" y1="1328" x2="620.0" y2="1354" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="1358" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1379.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Approve and correct, reject, mark</text>
+<text x="620.0" y="1398.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">under review</text>
+<line x1="620.0" y1="1420" x2="620.0" y2="1446" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="1450" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1477.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Or forward to the administrator</text>
+<line x1="620.0" y1="1504" x2="620.0" y2="1530" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="1534" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1561.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Student is notified of the result</text>
+<line x1="1012.0" y1="1152" x2="1012.0" y2="1178" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="832.0" y="1182" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1209.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Students &amp; Alerts</text>
+<line x1="1012.0" y1="1236" x2="1012.0" y2="1262" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="1266" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1293.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">View student attendance summaries</text>
+<line x1="1012.0" y1="1320" x2="1012.0" y2="1346" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="1350" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1377.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Consecutive late and at-risk alerts</text>
+<line x1="1012.0" y1="1404" x2="1012.0" y2="1430" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="1434" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1455.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Convert lates to an absence (if policy</text>
+<text x="1012.0" y="1474.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">allows)</text>
+<line x1="228.0" y1="1628" x2="1012.0" y2="1628" stroke="#1f2a6e" stroke-width="2" stroke-dasharray="6 5"/>
+<line x1="228.0" y1="1628" x2="228.0" y2="1654" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="48.0" y="1658" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1685.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Analytics</text>
+<line x1="228.0" y1="1712" x2="228.0" y2="1738" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="1742" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1763.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Attendance charts and patterns per</text>
+<text x="228.0" y="1782.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">subject</text>
+<line x1="228.0" y1="1804" x2="228.0" y2="1830" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="63.0" y="1834" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="228.0" y="1861.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">View a student&#x27;s full history</text>
+<line x1="620.0" y1="1628" x2="620.0" y2="1654" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="440.0" y="1658" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1685.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Chat Support</text>
+<line x1="620.0" y1="1712" x2="620.0" y2="1738" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="455.0" y="1742" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="620.0" y="1763.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Reply to conversations forwarded by</text>
+<text x="620.0" y="1782.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">the assistant</text>
+<line x1="1012.0" y1="1628" x2="1012.0" y2="1654" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="832.0" y="1658" width="360" height="54" rx="10" fill="#0f766e" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1685.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Notifications</text>
+<line x1="1012.0" y1="1712" x2="1012.0" y2="1738" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="1742" width="330" height="62" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1763.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">New students, reports, assignments,</text>
+<text x="1012.0" y="1782.5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">alerts</text>
+<line x1="1012.0" y1="1804" x2="1012.0" y2="1830" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="847.0" y="1834" width="330" height="54" rx="10" fill="#e6f6f3" stroke="#0f766e" stroke-width="1.6"/>
+<text x="1012.0" y="1861.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Click to open the related page</text>
+<line x1="228.0" y1="1928" x2="1012.0" y2="1928" stroke="#1f2a6e" stroke-width="2" stroke-dasharray="6 5"/>
+<line x1="620.0" y1="1928" x2="620.0" y2="1954" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="470.0" y="1958" width="300" height="54" rx="10" fill="#ffffff" stroke="#1f2a6e" stroke-width="1.6"/>
+<text x="620.0" y="1985.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="500" fill="#121833" text-anchor="middle" dominant-baseline="central">Log out (session ends)</text>
+<line x1="620.0" y1="2012" x2="620.0" y2="2048" stroke="#1f2a6e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="490.0" y="2052" width="260" height="54" rx="27.0" fill="#1f2a6e"/>
+<text x="620.0" y="2079.0" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">End</text>
+<rect x="48" y="2122" width="22" height="20" rx="5" fill="#1f2a6e"/>
+<text x="78" y="2132" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5b6380" dominant-baseline="central">Start / End</text>
+<rect x="170" y="2122" width="22" height="20" rx="4" fill="#ffffff" stroke="#1f2a6e"/>
+<text x="200" y="2132" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5b6380" dominant-baseline="central">Step</text>
+<polygon points="285,2121 297,2132 285,2143 273,2132" fill="#fff4dc" stroke="#b7791f"/>
+<text x="306" y="2132" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5b6380" dominant-baseline="central">Decision</text>
+<rect x="390" y="2122" width="22" height="20" rx="4" fill="#fdecec" stroke="#c53030"/>
+<text x="420" y="2132" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5b6380" dominant-baseline="central">Error / blocked</text>
+<rect x="545" y="2122" width="22" height="20" rx="4" fill="#0f766e"/>
+<text x="575" y="2132" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#5b6380" dominant-baseline="central">Dashboard page</text>
+</svg>

@@ -27,8 +27,26 @@ import { ChatDoc, ChatMessage, ChatSender, chatHandler } from '../../shared/chat
           <strong>{{ title }}</strong>
           <small>{{ subtitle }}</small>
         </div>
-        <span class="cw-status" [ngClass]="handler">{{ statusLabel }}</span>
+        <div class="cw-head-right">
+          <button type="button" class="cw-tapin-btn" *ngIf="showTapIn && !tapInOpen" (click)="tapInOpen = true" [disabled]="sending"
+                  title="Ask an administrator to step in. Messaging pauses until they join.">🚨 Tap-In Admin</button>
+          <span class="cw-status" [ngClass]="handler" [class.waiting]="chat.tapIn === 'requested'">{{ statusLabel }}</span>
+        </div>
       </header>
+      <div class="cw-tapin-form" *ngIf="chat && tapInOpen">
+        <strong>Request administrator Tap-In?</strong>
+        <small>Use this only when you and the {{ role === 'student' ? 'teacher' : 'student' }} can't resolve the issue. Direct messaging and the assistant pause until an administrator joins. To just notify an administrator without pausing, type &#64;Admin in a message instead.</small>
+        <textarea rows="2" maxlength="300" [(ngModel)]="tapInReason" name="tapInReason" placeholder="Reason (optional)"></textarea>
+        <div class="cw-tapin-actions">
+          <button type="button" class="ghost" (click)="tapInOpen = false; tapInReason = ''">Cancel</button>
+          <button type="button" class="primary" (click)="confirmTapIn()" [disabled]="sending">Request Tap-In</button>
+        </div>
+      </div>
+      <div class="cw-banner" *ngIf="chat && chat.tapIn" [class.waiting]="chat.tapIn === 'requested'">
+        <ng-container *ngIf="chat.tapIn === 'requested'">🚨 Tap-In requested by {{ chat.tapInByName || 'a participant' }} — waiting for an administrator. Messaging is paused.</ng-container>
+        <ng-container *ngIf="chat.tapIn === 'active'">🛡️ Administrator intervention by {{ chat.adminName || 'an administrator' }} ·
+          Student {{ chat.mutedStudent ? 'muted' : 'can reply' }} · Teacher {{ chat.mutedTeacher ? 'muted' : 'can reply' }}</ng-container>
+      </div>
 
       <div class="cw-body" #body>
         <div class="cw-empty" *ngIf="!messages.length">{{ emptyNote }}</div>
@@ -58,6 +76,7 @@ import { ChatDoc, ChatMessage, ChatSender, chatHandler } from '../../shared/chat
           <svg *ngIf="!sending" viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2v7Z"/></svg>
         </button>
       </form>
+      <p class="cw-hint" *ngIf="!readonly && mentionHint">Tip: type &#64;Admin to notify an administrator — the conversation continues as normal.</p>
       <p class="cw-readonly" *ngIf="readonly">{{ readonlyNote }}</p>
 
     </div>
@@ -95,6 +114,21 @@ import { ChatDoc, ChatMessage, ChatSender, chatHandler } from '../../shared/chat
     .cw-input svg { width: 20px; height: 20px; fill: currentColor; }
     .cw-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; animation: cwspin 0.7s linear infinite; }
     @keyframes cwspin { to { transform: rotate(360deg); } }
+    .cw-head-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .cw-tapin-btn { border: 1.5px solid #fecaca; background: #fff; color: #b91c1c; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; cursor: pointer; }
+    .cw-tapin-btn:hover:not(:disabled) { background: #fef2f2; }
+    .cw-status.waiting { background: #fef3c7; color: #92400e; }
+    .cw-tapin-form { display: flex; flex-direction: column; gap: 6px; padding: 12px 18px; border-bottom: 1px solid #fecaca; background: #fff7f7; }
+    .cw-tapin-form strong { font-size: 13.5px; color: #991b1b; }
+    .cw-tapin-form small { font-size: 12px; color: #6b7593; line-height: 1.45; }
+    .cw-tapin-form textarea { resize: none; padding: 8px 10px; border: 1px solid #e3e8f0; border-radius: 10px; font: inherit; font-size: 13px; }
+    .cw-tapin-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .cw-tapin-actions button { font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 14px; border-radius: 10px; cursor: pointer; border: 1px solid #e3e8f0; background: #fff; color: #4b5375; }
+    .cw-tapin-actions button.primary { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+    .cw-tapin-actions button:disabled { opacity: 0.5; cursor: default; }
+    .cw-banner { padding: 8px 18px; font-size: 12.5px; font-weight: 600; background: #f3e8ff; color: #6b21a8; border-bottom: 1px solid #e9d5ff; }
+    .cw-banner.waiting { background: #fef3c7; color: #92400e; border-bottom-color: #fde68a; }
+    .cw-hint { margin: 0; padding: 0 14px 10px; font-size: 11.5px; color: #8a90ab; background: #fff; }
     .cw-readonly { margin: 0; padding: 12px 16px; border-top: 1px solid #e3e8f0; font-size: 12.5px; color: #6b7593; background: #f8fafd; }
     @media (max-width: 640px) { .cw-msg { max-width: 92%; } }
   `]
@@ -113,7 +147,14 @@ export class ChatWindow implements AfterViewChecked {
   @Input() botEnabled = true;
   @Input() emptyNote = 'Loading conversation…';
 
+  // Tap-In button (student/teacher) and the @Admin tip under the input.
+  @Input() showTapIn = false;
+  @Input() mentionHint = false;
   @Output() send = new EventEmitter<string>();
+  // Emits the optional reason when the participant confirms a Tap-In request.
+  @Output() tapIn = new EventEmitter<string>();
+  tapInOpen = false;
+  tapInReason = '';
 
   @ViewChild('body') body?: ElementRef<HTMLDivElement>;
 
@@ -127,6 +168,8 @@ export class ChatWindow implements AfterViewChecked {
   get statusLabel(): string {
     const chat = this.chat;
     if (!chat) return '';
+    if (chat.tapIn === 'requested') return 'Waiting for administrator';
+    if (chat.tapIn === 'active') return 'Admin intervention · ' + (chat.adminName || 'Administrator');
     switch (this.handler) {
       case 'admin': return chat.handledBy === 'admin' ? 'With ' + (chat.adminName || 'Administrator') : 'Administrator (manual mode)';
       case 'teacher': return 'With ' + (chat.teacherName || 'teacher');
@@ -144,6 +187,13 @@ export class ChatWindow implements AfterViewChecked {
     if (i === 0) return true;
     if (!cur || !prev) return false;
     return cur.toDateString() !== prev.toDateString();
+  }
+
+  confirmTapIn(): void {
+    if (this.sending) return;
+    this.tapIn.emit(this.tapInReason.trim());
+    this.tapInOpen = false;
+    this.tapInReason = '';
   }
 
   emit(text: string): void {
