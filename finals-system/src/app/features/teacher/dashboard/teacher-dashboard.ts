@@ -266,6 +266,8 @@ interface StudentSummary {
   subject: SubjectDoc;
   stats: AttendanceStats;
   level: AlertLevel;
+  // Current absences in a row (resets when the student attends); stats.absent is the total.
+  consecutive: number;
 }
 
 interface MissingClass {
@@ -1711,7 +1713,8 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
         // Badge from consecutive absences (Present/Late resets the run).
         const records = this.attendance.filter((a) => a.subjectId === subject.id && a.studentUid === uid && a.date <= this.todayKey);
-        rows.push({ student, subject, stats, level: streakAlertLevel(absenceStreak(records, this.policy)) });
+        const streak = absenceStreak(records, this.policy);
+        rows.push({ student, subject, stats, level: streakAlertLevel(streak), consecutive: streak.consecutive });
 
       }
 

@@ -602,10 +602,11 @@
                   <th>Subject</th>
                   <th class="num">Present</th>
                   <th class="num">Late</th>
-                  <th class="num">Absent</th>
+                  <th class="num" title="Total absences in the subject (never resets)">Absent</th>
+                  <th class="num" title="Absences in a row; goes back to 0 when the student attends">In a row</th>
                   <th class="num">Excused</th>
                   <th class="num">Rate</th>
-                  <th>Absence limit</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -621,6 +622,7 @@
                   <td class="num present-t">{{ r.stats.present }}</td>
                   <td class="num late-t">{{ r.stats.late }}</td>
                   <td class="num absent-t">{{ r.stats.absent }}</td>
+                  <td class="num" [class.absent-t]="r.consecutive > 0"><b>{{ r.consecutive }}</b></td>
                   <td class="num excused-t">{{ r.stats.excused }}</td>
                   <td class="num"><b>{{ r.stats.total ? r.stats.rate + '%' : '—' }}</b></td>
                   <td>
@@ -635,7 +637,7 @@
                   </td>
                 </tr>
                 <tr *ngIf="!filteredSummaries.length">
-                  <td colspan="9" class="empty-cell">No students match your search.</td>
+                  <td colspan="10" class="empty-cell">No students match your search.</td>
                 </tr>
               </tbody>
             </table>

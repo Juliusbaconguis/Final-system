@@ -52,3 +52,6 @@ scripts/email-sync/node_modules/
 
 # Firebase deploy cache
 /.firebase/
+
+# Local data backups (contain student data; never commit)
+/backups/
