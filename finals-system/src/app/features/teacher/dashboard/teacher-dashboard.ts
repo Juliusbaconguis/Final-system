@@ -82,6 +82,8 @@ import {
   lateConversionId,
   lateStreaks,
   riskLevel,
+  absenceStreak,
+  streakAlertLevel,
   toPolicy,
   checkLateness,
   LatenessCheck,
@@ -98,12 +100,16 @@ interface LateAlert {
   records: AttendanceDoc[];   // the consecutive Late records, oldest first
 }
 
+// Consecutive-absence alert: 'approaching' = warning (2 in a row by default),
+// 'high' = automatic drop (3 in a row), waiting for the administrator to remove.
 interface RiskAlert {
   student: Student;
   subject: SubjectDoc;
-  absences: number;
+  absences: number;        // total absences (never reset)
+  consecutive: number;     // current absences in a row
+  streakStart: string;     // first date of the run (drop: of the run that hit the limit)
   rate: number;
-  remaining: number;
+  remaining: number;       // absences in a row left before the drop
   level: Exclude<RiskLevel, 'none'>;
 }
 
@@ -1703,7 +1709,9 @@ export class TeacherDashboard implements OnInit, OnDestroy {
 
         const stats = computeStats(statuses);
 
-        rows.push({ student, subject, stats, level: alertLevel(stats.absent, this.policy.absenceLimit) });
+        // Badge from consecutive absences (Present/Late resets the run).
+        const records = this.attendance.filter((a) => a.subjectId === subject.id && a.studentUid === uid && a.date <= this.todayKey);
+        rows.push({ student, subject, stats, level: streakAlertLevel(absenceStreak(records, this.policy)) });
 
       }
 
@@ -3035,14 +3043,18 @@ export class TeacherDashboard implements OnInit, OnDestroy {
         }
 
         const stats = computeStats(mine.map((a) => a.status));
-        const level = riskLevel(stats.absent, this.policy);
-        if (level !== 'none') {
+        // Consecutive absences per subject, not the total (see absenceStreak).
+        const streak = absenceStreak(mine, this.policy);
+        if (streak.level !== 'none') {
+          const drop = streak.level === 'drop';
           risks.push({
             student, subject,
-            absences: stats.absent,
+            absences: streak.total,
+            consecutive: drop ? Math.max(streak.consecutive, this.policy.absenceLimit) : streak.consecutive,
+            streakStart: drop ? streak.dropStart : streak.streakStart,
             rate: stats.rate,
-            remaining: Math.max(this.policy.absenceLimit - stats.absent, 0),
-            level
+            remaining: drop ? 0 : Math.max(this.policy.absenceLimit - streak.consecutive, 0),
+            level: drop ? 'high' : 'approaching'
           });
         }
 
@@ -3085,18 +3097,42 @@ export class TeacherDashboard implements OnInit, OnDestroy {
       } });
     }
 
+    // One notice per run of absences (fixed ID with the run's first date), so
+    // processing the same records again never repeats it, and a new run after
+    // the student attended again warns again.
+    const studentNotices: { id: string; data: any }[] = [];
+    const dropFlags: RiskAlert[] = [];
     for (const r of this.riskAlerts) {
-      const id = `risk_${r.subject.id}_${r.student.uid}_${r.level}`;
+      const id = `consec_${r.subject.id}_${r.student.uid}_${r.streakStart}_${r.level}`;
       if (existing.has(id) || this.alertNoticesSent.has(id)) continue;
+      const drop = r.level === 'high';
       writes.push({ id, data: {
         type: 'absenceRisk',
-        title: `${r.level === 'high' ? 'High Risk' : 'Approaching Limit'} · ${r.subject.code}`,
-        message: `${r.student.fullName} (${r.student.studentId}) has ${r.absences} absence${r.absences === 1 ? '' : 's'} in ${r.subject.code} — ${r.rate}% attendance, ${r.remaining} remaining of ${this.policy.absenceLimit} allowed.`,
+        title: `${drop ? 'Automatic drop' : 'Absence warning'} · ${r.subject.code}`,
+        message: drop
+          ? `${r.student.fullName} (${r.student.studentId}) was absent ${this.policy.absenceLimit} classes in a row in ${r.subject.code} and is automatically marked Dropped. The administrator has been notified to remove the student. Total absences: ${r.absences}.`
+          : `${r.student.fullName} (${r.student.studentId}) has ${r.consecutive} absences in a row in ${r.subject.code}. One more absence in a row will drop the student. Total absences: ${r.absences}.`,
         studentUid: r.student.uid,
         subjectId: r.subject.id,
         subjectCode: r.subject.code,
         level: r.level
       } });
+      studentNotices.push({ id: `consecstu_${r.subject.id}_${r.student.uid}_${r.streakStart}_${r.level}`, data: {
+        type: drop ? 'absenceDrop' : 'absenceWarning',
+        targetUid: r.student.uid,
+        targetRole: 'student',
+        subjectId: r.subject.id,
+        subjectCode: r.subject.code,
+        subjectName: r.subject.name,
+        title: drop ? `Dropped · ${r.subject.code}` : `Absence warning · ${r.subject.code}`,
+        message: drop
+          ? `You were absent ${this.policy.absenceLimit} classes in a row in ${r.subject.code} — ${r.subject.name}, so you are automatically marked Dropped. The administrator will finalize your removal from the subject. Please talk to your teacher.`
+          : `You have ${r.consecutive} absences in a row in ${r.subject.code} — ${r.subject.name}. If you are absent in the next class, you will be dropped from the subject. Attending the next class resets the count.`,
+        read: false,
+        createdAt: serverTimestamp(),
+        createdBy: this.uid
+      } });
+      if (drop) dropFlags.push(r);
     }
 
     if (!writes.length) return;
@@ -3121,6 +3157,43 @@ export class TeacherDashboard implements OnInit, OnDestroy {
     } catch (error) {
       writes.forEach((w) => this.alertNoticesSent.delete(w.id));
       console.error('ALERT NOTIFICATION ERROR:', error);
+      return;
+    }
+
+    // Student notices and the administrator's drop flags, separately, so a
+    // problem with one never blocks the teacher's own alerts.
+    try {
+      await runInInjectionContext(this.injector, async () => {
+        const batch = writeBatch(this.firestore);
+        for (const n of studentNotices) batch.set(doc(this.firestore, 'notifications', n.id), n.data);
+        await batch.commit();
+      });
+    } catch (error) {
+      console.error('STUDENT ABSENCE NOTICE ERROR:', error);
+    }
+
+    for (const r of dropFlags) {
+      try {
+        // Fixed ID per run: the administrator's bell shows it once; the admin
+        // removes the student by hand (Student Enrollment → Remove).
+        await runInInjectionContext(this.injector, () =>
+          setDoc(doc(this.firestore, 'adminActivity', `drop_${r.subject.id}_${r.student.uid}_${r.streakStart}`), {
+            type: 'consecutiveDrop',
+            message: `Automatic drop: ${r.student.fullName} (${r.student.studentId}) was absent ${this.policy.absenceLimit} classes in a row in ${r.subject.code}. Open to remove the student from the subject.`,
+            subjectId: r.subject.id,
+            subjectCode: r.subject.code,
+            studentUid: r.student.uid,
+            studentName: r.student.fullName,
+            actorUid: this.uid,
+            actorName: this.teacherName,
+            readBy: [],
+            createdAt: serverTimestamp()
+          })
+        );
+      } catch (error) {
+        // Already logged for this run, or not allowed: the teacher's notice stands.
+        console.error('DROP FLAG ERROR:', error);
+      }
     }
 
   }
@@ -3243,7 +3316,7 @@ export class TeacherDashboard implements OnInit, OnDestroy {
   }
 
   riskLabel(level: string): string {
-    return level === 'high' ? 'High Risk' : 'Approaching Limit';
+    return level === 'high' ? 'Dropped (awaiting admin)' : 'Warning';
   }
 
   // ================= ANALYTICS =================

@@ -49,3 +49,6 @@ TEST_ACCOUNTS.md
 # One-off admin tool packages and any service-account key
 scripts/email-sync/node_modules/
 *service-account*.json
+
+# Firebase deploy cache
+/.firebase/

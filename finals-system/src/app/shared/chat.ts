@@ -198,6 +198,8 @@ export interface BotContext {
   // Recorded attendance for the chat's subject (null when no subject chosen).
   stats: AttendanceStats | null;
   recentLates: { date: string; arrivalTime: string }[];
+  // Current absences in a row in the chat's subject (the drop rule).
+  consecutive?: number;
 }
 
 export interface BotReply {
@@ -258,8 +260,8 @@ export function botRespond(text: string, ctx: BotContext): BotReply {
   // ---- policy answers (from settings/attendancePolicy) ----
   if (t === CHIP_LIMIT.toLowerCase() || has(t, ['limit', 'drop', 'dropped', 'allowed', 'fail', 'policy'])) {
     return {
-      text: `School policy: you may have up to ${policy.absenceLimit} absences per subject. Warnings start at ${policy.warningAt}. ` +
-        `Only classes marked Absent count — Present, Late and Excused don't. Reaching the limit may put you at risk of failing or being dropped, depending on the school's policy.`,
+      text: `School policy: you are warned after ${policy.warningAt} absences in a row in a subject, and automatically dropped after ${policy.absenceLimit} absences in a row. ` +
+        `Attending a class (Present or Late) resets the count to zero; Excused absences don't count. The administrator finalizes the removal of a dropped student.`,
       chips: chat.subjectId ? [CHIP_MY_ATTENDANCE, CHIP_TEACHER] : [...ctx.subjects.map((s) => s.code)]
     };
   }
@@ -294,10 +296,12 @@ export function botRespond(text: string, ctx: BotContext): BotReply {
     if (!s.total) {
       return { text: `Your teacher hasn't recorded any attendance for you in ${chat.subjectCode} yet.`, chips: [CHIP_LIMIT, CHIP_TEACHER] };
     }
-    const remaining = Math.max(policy.absenceLimit - s.absent, 0);
+    const inRow = ctx.consecutive ?? 0;
+    const remaining = Math.max(policy.absenceLimit - inRow, 0);
     return {
       text: `Recorded so far in ${chat.subjectCode}: ${s.present} present, ${s.late} late, ${s.absent} absent, ${s.excused} excused ` +
-        `(${s.rate}% attendance). You have ${remaining} of ${policy.absenceLimit} allowed absences left. ` +
+        `(${s.rate}% attendance). You have ${inRow} absence${inRow === 1 ? '' : 's'} in a row now` +
+        (remaining ? ` — ${remaining} more in a row and you will be dropped. ` : ` and have reached the drop limit. `) +
         `If a record looks wrong, use Submit Report on the subject card, or I can forward this chat to your teacher.`,
       chips: [CHIP_TEACHER, CHIP_LIMIT]
     };

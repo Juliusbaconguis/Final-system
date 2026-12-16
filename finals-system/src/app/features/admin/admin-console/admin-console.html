@@ -210,15 +210,15 @@
             <h2>Attendance policy</h2>
             <span class="count-badge" [class.ok]="policySaved">{{ policySaved ? 'Saved' : 'Using defaults' }}</span>
           </div>
-          <p class="intro">Applies to every subject. Teachers and students see warnings based on these values.</p>
+          <p class="intro">Applies to every subject. Absences are counted in a row, by class meeting: Present or Late resets the count, Excused doesn't count. Reaching the drop value marks the student Dropped automatically; you remove the student from the subject from the notification.</p>
 
           <div class="policy-grid">
             <label class="field">
-              <span>Absence limit per subject</span>
+              <span>Drop after (absences in a row)</span>
               <input type="number" min="1" max="60" [(ngModel)]="policyForm.absenceLimit">
             </label>
             <label class="field">
-              <span>Warn from (absences)</span>
+              <span>Warn after (absences in a row)</span>
               <input type="number" min="1" [max]="policyForm.absenceLimit" [(ngModel)]="policyForm.warningAt">
             </label>
             <div class="field span-2">

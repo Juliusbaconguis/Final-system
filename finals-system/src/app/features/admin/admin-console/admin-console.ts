@@ -134,6 +134,7 @@ interface EnrollmentDrop {
 }
 
 const DROP_REASONS = [
+  'Automatic drop: consecutive absences',
   'Officially dropped the subject',
   'Withdrew from the course',
   'Transferred to another section',
@@ -177,6 +178,9 @@ interface Activity {
   reportId: string;
   // Monthly report activity links to the submitted report.
   monthlyReportId: string;
+  // Automatic drop (consecutive absences) links to the student and subject.
+  subjectId: string;
+  studentUid: string;
 }
 
 // monthlyReports/{teacherUid_month_subject_student}: submitted by teachers.
@@ -635,7 +639,9 @@ export class AdminConsole implements OnInit, OnDestroy {
           readBy: Array.isArray(a.readBy) ? a.readBy : [],
           chatId: a.chatId || '',
           reportId: a.reportId || '',
-          monthlyReportId: a.monthlyReportId || ''
+          monthlyReportId: a.monthlyReportId || '',
+          subjectId: a.subjectId || '',
+          studentUid: a.studentUid || ''
         };
       });
     });
@@ -1000,8 +1006,8 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   get policyError(): string {
     const f = this.policyForm;
-    if (!(f.absenceLimit >= 1 && f.absenceLimit <= 60)) return 'Absence limit must be between 1 and 60.';
-    if (!(f.warningAt >= 1 && f.warningAt <= f.absenceLimit)) return 'The warning must start at or below the absence limit.';
+    if (!(f.absenceLimit >= 1 && f.absenceLimit <= 60)) return 'The drop value (absences in a row) must be between 1 and 60.';
+    if (!(f.warningAt >= 1 && f.warningAt <= f.absenceLimit)) return 'The warning must be at or below the drop value.';
     if (f.lateToAbsence && !(f.latesPerAbsence >= 2 && f.latesPerAbsence <= 10)) return 'Lates per absence must be between 2 and 10.';
     const t = Number(f.lateThresholdPercent);
     if (!(t >= 0 && t <= 100)) return 'Lateness threshold must be between 0 and 100%.';
@@ -1029,7 +1035,7 @@ export class AdminConsole implements OnInit, OnDestroy {
 
     this.askConfirm({
       title: 'Update attendance policy?',
-      message: `Absence limit: ${f.absenceLimit} per subject\nWarning starts at: ${f.warningAt} absences\n` +
+      message: `Automatic drop: after ${f.absenceLimit} absences in a row (per subject)\nWarning: after ${f.warningAt} absences in a row\n` +
         (f.lateToAbsence ? `${f.latesPerAbsence} consecutive lates may be converted to 1 absence (teacher confirms each one).` : 'Late-to-absence conversion: off') +
         `\nLate threshold: ${f.lateThresholdPercent ? f.lateThresholdPercent + '% of the class duration' : 'off (any arrival after the start)'}` +
         `\nReport follow-ups: any time while Pending, at most once every ${f.followUpCooldownDays} day${f.followUpCooldownDays === 1 ? '' : 's'}`,
@@ -1043,7 +1049,7 @@ export class AdminConsole implements OnInit, OnDestroy {
             updatedAt: serverTimestamp(),
             updatedBy: this.uid
           }, { merge: true });
-          this.logActivity(batch, 'subject', `Attendance policy updated: limit ${f.absenceLimit}, warning at ${f.warningAt}, ` +
+          this.logActivity(batch, 'subject', `Attendance policy updated: drop after ${f.absenceLimit} absences in a row, warning at ${f.warningAt} in a row, ` +
             (f.lateToAbsence ? `${f.latesPerAbsence} consecutive lates = 1 absence.` : 'late conversion off.'));
           await batch.commit();
         });
@@ -2871,6 +2877,26 @@ export class AdminConsole implements OnInit, OnDestroy {
 
   // Clicking chat activity in the bell opens that conversation.
   openActivity(a: Activity): void {
+    // Automatic drop: open Student Enrollment on that subject with the Remove
+    // dialog for the student — the administrator confirms the removal by hand.
+    if (a.type === 'consecutiveDrop' && a.subjectId) {
+      this.closeBell();
+      this.go('enrollment');
+      if (this.enrollSubjectId !== a.subjectId) {
+        this.enrollSubjectId = a.subjectId;
+        this.enrollDraft = new Set(this.enrollSubject?.studentUids ?? []);
+      }
+      const st = this.students.find((x) => x.uid === a.studentUid);
+      if (!st) return;
+      if (!this.isEnrolledNow(st)) {
+        this.toast(`${st.fullName} was already removed from ${this.enrollSubject?.code ?? 'this subject'}.`, 'success');
+        return;
+      }
+      this.openDrop(st);
+      this.dropReason = DROP_REASONS[0];
+      this.dropNote = `Absent ${this.policy.absenceLimit} classes in a row (marked Dropped automatically).`;
+      return;
+    }
     if (a.monthlyReportId) {
       this.closeBell();
       this.go('teacherReports');
@@ -2987,7 +3013,7 @@ export class AdminConsole implements OnInit, OnDestroy {
   }
 
   activityIcon(type: string): string {
-    return type === 'assignment' ? '👩‍🏫' : type === 'enrollment' ? '🎓' : type === 'subject' ? '📘' : type === 'schedule' ? '🗓️' : type === 'chat' ? '💬' : type === 'correction' ? '🛠️' : type === 'monthlyReport' ? '📄' : '🔔';
+    return type === 'assignment' ? '👩‍🏫' : type === 'enrollment' ? '🎓' : type === 'subject' ? '📘' : type === 'schedule' ? '🗓️' : type === 'chat' ? '💬' : type === 'correction' ? '🛠️' : type === 'monthlyReport' ? '📄' : type === 'consecutiveDrop' ? '⛔' : '🔔';
   }
 
 }

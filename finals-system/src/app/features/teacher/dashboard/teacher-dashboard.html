@@ -625,11 +625,11 @@
                   <td class="num"><b>{{ r.stats.total ? r.stats.rate + '%' : '—' }}</b></td>
                   <td>
                     <span class="risk" [ngClass]="r.level">
-                      {{ r.stats.absent }} / {{ policy.absenceLimit }}
+                      {{ r.level === 'ok' ? 'OK' : '' }}
                       <ng-container [ngSwitch]="r.level">
                         <ng-container *ngSwitchCase="'warning'"> · Approaching</ng-container>
-                        <ng-container *ngSwitchCase="'critical'"> · At risk</ng-container>
-                        <ng-container *ngSwitchCase="'exceeded'"> · Exceeded</ng-container>
+                        <ng-container *ngSwitchCase="'critical'">Warning · {{ policy.warningAt }} in a row</ng-container>
+                        <ng-container *ngSwitchCase="'exceeded'">Dropped · {{ policy.absenceLimit }} in a row</ng-container>
                       </ng-container>
                     </span>
                   </td>
@@ -743,7 +743,7 @@
 
           <div class="empty" *ngIf="!riskAlerts.length">
             <span>✅</span>
-            No student has reached the warning threshold ({{ policy.warningAt }} absences).
+            No student has {{ policy.warningAt }} or more absences in a row. Attending a class (Present or Late) resets the count.
           </div>
 
           <div class="table-wrap" *ngIf="riskAlerts.length">
@@ -753,9 +753,9 @@
                   <th>Student</th>
                   <th>ID Number</th>
                   <th>Subject</th>
-                  <th class="num">Absences</th>
+                  <th class="num">In a row</th>
+                  <th class="num">Total absences</th>
                   <th class="num">Attendance</th>
-                  <th class="num">Remaining</th>
                   <th>Level</th>
                   <th class="actions-col"></th>
                 </tr>
@@ -765,9 +765,9 @@
                   <td><div class="who"><span class="mini-avatar">{{ r.student.fullName.charAt(0) }}</span><strong>{{ r.student.fullName }}</strong></div></td>
                   <td class="mono">{{ r.student.studentId }}</td>
                   <td><span class="code" [style.--accent]="r.subject.accent">{{ r.subject.code }}</span></td>
-                  <td class="num absent-t">{{ r.absences }} / {{ policy.absenceLimit }}</td>
+                  <td class="num absent-t">{{ r.consecutive }} / {{ policy.absenceLimit }}</td>
+                  <td class="num">{{ r.absences }}</td>
                   <td class="num"><b>{{ r.rate }}%</b></td>
-                  <td class="num"><b>{{ r.remaining }}</b></td>
                   <td><span class="level-badge" [ngClass]="r.level">{{ riskLabel(r.level) }}</span></td>
                   <td class="actions-col">
                     <button class="btn ghost small" (click)="viewStudentAttendance(r.student.uid, r.subject.id)">View Student Attendance</button>

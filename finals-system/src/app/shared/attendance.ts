@@ -480,6 +480,67 @@ export function checkLateness(start: string, end: string, arrival: string, thres
 
 }
 
+// ================= CONSECUTIVE ABSENCES =================
+// The drop rule counts absences in a row per subject, by class meeting (one
+// attendance record = one meeting, so days without class never count):
+//   Absent         → the run grows by 1
+//   Present / Late → the run goes back to 0 (the student attended)
+//   Excused        → neutral: the run neither grows nor resets
+// policy.warningAt in a row (default 2) → warning; policy.absenceLimit in a
+// row (default 3) → automatic drop. The drop stays on the student until the
+// administrator removes them from the subject; attending later doesn't undo it.
+// Total absences are only counted for display and never reset.
+
+export type StreakLevel = 'none' | 'warning' | 'drop';
+
+export interface AbsenceStreak {
+  total: number;          // all Absent records (never resets)
+  consecutive: number;    // current run of absences
+  streakStart: string;    // first date of the current run ('' when 0)
+  level: StreakLevel;
+  dropStart: string;      // first date of the run that reached the drop limit
+  dropDate: string;       // date the drop limit was reached
+  recovered: boolean;     // was warned, then attended again (run back to 0)
+}
+
+export function absenceStreak(
+  records: { date: string; status: AttendanceStatus }[],
+  policy: Pick<AttendancePolicy, 'absenceLimit' | 'warningAt'>
+): AbsenceStreak {
+
+  const sorted = [...records].filter((r) => r.date).sort((a, b) => a.date.localeCompare(b.date));
+  const dropAt = Math.max(policy.absenceLimit, 1);
+  const warnAt = Math.min(Math.max(policy.warningAt, 1), dropAt);
+
+  let total = 0, run = 0, start = '', dropStart = '', dropDate = '', warned = false;
+
+  for (const r of sorted) {
+    if (r.status === 'Absent') {
+      total++;
+      if (run === 0) start = r.date;
+      run++;
+      if (run >= warnAt) warned = true;
+      if (run >= dropAt && !dropDate) {
+        dropStart = start;
+        dropDate = r.date;
+      }
+    } else if (r.status === 'Present' || r.status === 'Late') {
+      run = 0;
+      start = '';
+    }
+  }
+
+  const level: StreakLevel = dropDate ? 'drop' : run >= warnAt ? 'warning' : 'none';
+
+  return { total, consecutive: run, streakStart: start, level, dropStart, dropDate, recovered: warned && run === 0 && !dropDate };
+
+}
+
+// Badge level for the existing ok/warning/critical/exceeded labels.
+export function streakAlertLevel(s: AbsenceStreak): AlertLevel {
+  return s.level === 'drop' ? 'exceeded' : s.level === 'warning' ? 'critical' : 'ok';
+}
+
 export type RiskLevel = 'none' | 'approaching' | 'high';
 
 // "High Risk" once the limit is reached; "Approaching Limit" from the warning threshold.

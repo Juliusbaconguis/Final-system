@@ -536,25 +536,22 @@
         <div class="limit" [ngClass]="card.level">
 
           <div class="limit-row">
-            <span>Absences</span>
-            <span><b>{{ card.stats.absent }}</b> / {{ absenceLimit }} allowed</span>
+            <span>Absences in a row</span>
+            <span><b>{{ card.consecutive }}</b> / {{ absenceLimit }} · {{ card.stats.absent }} total</span>
           </div>
 
           <div class="bar">
-            <div [style.width.%]="absencePercent(card.stats.absent, absenceLimit)"></div>
+            <div [style.width.%]="absencePercent(card.consecutive, absenceLimit)"></div>
           </div>
 
           <p class="limit-msg" *ngIf="card.level === 'ok'">
-            {{ card.absencesLeft }} absences left this term.
+            {{ card.absencesLeft }} absence{{ card.absencesLeft === 1 ? '' : 's' }} in a row before you are dropped. Attending a class resets the count.
           </p>
-          <p class="limit-msg" *ngIf="card.level === 'warning'">
-            ⚠ Approaching the limit — {{ card.absencesLeft }} absences left.
-          </p>
-          <p class="limit-msg" *ngIf="card.level === 'critical'">
-            🚨 At risk of being dropped — {{ card.absencesLeft }} absence{{ card.absencesLeft === 1 ? '' : 's' }} left.
+          <p class="limit-msg" *ngIf="card.level === 'warning' || card.level === 'critical'">
+            🚨 Warning — {{ card.consecutive }} absences in a row. One more absence and you will be dropped.
           </p>
           <p class="limit-msg" *ngIf="card.level === 'exceeded'">
-            🚨 Limit exceeded — you may be dropped. See your instructor.
+            ⛔ Dropped — absent {{ absenceLimit }} classes in a row. The administrator will finalize your removal. Talk to your teacher.
           </p>
 
         </div>

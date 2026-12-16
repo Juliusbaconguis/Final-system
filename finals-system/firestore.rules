@@ -274,7 +274,8 @@ service cloud.firestore {
       // Attendance reminders (Analytics) and "attendance recorded" notices: a teacher
       // may notify only students enrolled in one of their own subjects.
       allow create, update: if isTeacher()
-        && request.resource.data.type in ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse']
+        && request.resource.data.type in ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse',
+                                          'absenceWarning', 'absenceDrop']
         && request.resource.data.createdBy == request.auth.uid
         && subject(request.resource.data.subjectId).teacherUid == request.auth.uid
         && request.resource.data.targetUid in subject(request.resource.data.subjectId).studentUids;
@@ -470,6 +471,12 @@ service cloud.firestore {
       allow create: if isTeacher() && request.resource.data.type == 'monthlyReport'
         && request.resource.data.actorUid == request.auth.uid
         && getAfter(/databases/$(database)/documents/monthlyReports/$(request.resource.data.monthlyReportId)).data.teacherUid == request.auth.uid;
+      // Automatic drop (consecutive absences) of a student in the teacher's own
+      // subject; the administrator then removes the student by hand.
+      allow create: if isTeacher() && request.resource.data.type == 'consecutiveDrop'
+        && request.resource.data.actorUid == request.auth.uid
+        && subject(request.resource.data.subjectId).teacherUid == request.auth.uid
+        && request.resource.data.studentUid in subject(request.resource.data.subjectId).studentUids;
       // A teacher forwarding a correction request to the administrators.
       allow create: if isTeacher() && request.resource.data.type == 'correction'
         && request.resource.data.actorUid == request.auth.uid

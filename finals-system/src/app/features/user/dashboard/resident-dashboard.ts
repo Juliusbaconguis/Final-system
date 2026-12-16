@@ -65,6 +65,9 @@ import {
   isOpenReport,
   computeStats as computeStatusStats,
   alertLevel,
+  absenceStreak,
+  streakAlertLevel,
+  AbsenceStreak,
   dateKey,
   parseDateKey,
   startOfWeek,
@@ -122,7 +125,9 @@ interface SubjectCard {
   week: CellValue[];
   stats: AttendanceStats;
   level: AlertLevel;
+  // Absences in a row left before the automatic drop (Present/Late resets).
   absencesLeft: number;
+  consecutive: number;
   reportCount: number;
 }
 
@@ -937,6 +942,11 @@ implements OnInit, OnDestroy {
 
 
 
+  // Consecutive-absence state of one subject (shared rule in shared/attendance.ts).
+  private streakFor(subject: Subject): AbsenceStreak {
+    return absenceStreak((this.records[subject.code] ?? []).map((r) => ({ date: r.key, status: r.status })), this.policy);
+  }
+
   buildCards(): void {
 
     this.cards = this.subjects
@@ -957,13 +967,15 @@ implements OnInit, OnDestroy {
         });
 
         const stats = computeStats(records);
+        const streak = this.streakFor(subject);
 
         return {
           subject,
           week,
           stats,
-          level: alertLevel(stats.absent, this.policy.absenceLimit),
-          absencesLeft: Math.max(this.policy.absenceLimit - stats.absent, 0),
+          level: streakAlertLevel(streak),
+          absencesLeft: streak.level === 'drop' ? 0 : Math.max(this.policy.absenceLimit - streak.consecutive, 0),
+          consecutive: streak.level === 'drop' ? Math.max(streak.consecutive, this.policy.absenceLimit) : streak.consecutive,
           reportCount: this.submittedReports.filter((r) => r.subjectCode === subject.code && r.status === 'Pending').length
         };
 
@@ -979,31 +991,30 @@ implements OnInit, OnDestroy {
 
     this.alerts = [];
 
-    // Counted per subject from this student's own records; only "Absent" counts
-    // (Present, Late and Excused never do).
+    // Counted per subject from this student's own records, as absences IN A ROW
+    // (by class meeting): Present or Late resets the count; Excused is neutral.
+    // Warning at policy.warningAt in a row; automatic drop at policy.absenceLimit.
     for (const subject of this.subjects) {
 
-      const absences = (this.records[subject.code] ?? []).filter((r) => r.status === 'Absent').length;
+      const streak = this.streakFor(subject);
+
+      if (streak.level === 'none') continue;
 
       const limit = this.policy.absenceLimit;
-
-      if (absences < this.policy.warningAt) continue;
-
-      const reached = absences >= limit;
-      const left = Math.max(limit - absences, 0);
+      const drop = streak.level === 'drop';
 
       this.alerts.push({
         subject,
-        absences,
+        absences: drop ? Math.max(streak.consecutive, limit) : streak.consecutive,
         limit,
-        level: !reached ? 'warning' : absences > limit ? 'exceeded' : 'critical',
-        title: reached ? 'Absence limit reached' : `${left} absence${left === 1 ? '' : 's'} remaining`,
-        message: reached
-          ? `You have ${absences} absences in ${subject.code} — ${subject.name}, which reaches the limit of ${limit}. You may be at risk of failing or being dropped, depending on the school's policy. Please talk to your teacher.`
-          : `You have ${absences} absences in ${subject.code} — ${subject.name}. You have only ${left} absence${left === 1 ? '' : 's'} remaining before you reach the limit of ${limit}.`,
-        // One notification per subject and warning level — a further absence at
-        // the same level doesn't notify again.
-        signature: `absence:${subject.id}:${reached ? 'limit' : 'one-left'}`
+        level: drop ? 'exceeded' : 'warning',
+        title: drop ? 'Dropped — absent ' + limit + ' classes in a row' : `${streak.consecutive} absences in a row`,
+        message: drop
+          ? `You were absent ${limit} classes in a row in ${subject.code} — ${subject.name}, so you are automatically marked Dropped. The administrator will finalize your removal from the subject. Please talk to your teacher. Total absences: ${streak.total}.`
+          : `You have ${streak.consecutive} absences in a row in ${subject.code} — ${subject.name}. If you are absent in the next class, you will be dropped. Attending the next class resets the count. Total absences: ${streak.total}.`,
+        // One notice per run of absences: the same run never notifies twice,
+        // and a new run after attending again warns again.
+        signature: `absence:${subject.id}:${drop ? streak.dropStart : streak.streakStart}:${streak.level}`
       });
 
     }
@@ -1109,7 +1120,7 @@ implements OnInit, OnDestroy {
         (snapshot) => {
           const fresh = this.remindersLoaded
             ? snapshot.docChanges().filter((c) => c.type !== 'removed' && !(c.doc.data() as any).read &&
-                ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse', 'chatReply', 'enrollmentDropped'].includes((c.doc.data() as any).type))
+                ['attendanceReminder', 'attendanceRecorded', 'lateConversion', 'reportResponse', 'chatReply', 'enrollmentDropped', 'absenceWarning', 'absenceDrop'].includes((c.doc.data() as any).type))
             : [];
           this.attendanceNotices = snapshot.docs
             .filter((d) => (d.data() as any).type === 'attendanceRecorded')
@@ -1151,7 +1162,7 @@ implements OnInit, OnDestroy {
             .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
           this.remindersLoaded = true;
           this.reminders = snapshot.docs
-            .filter((d) => ['attendanceReminder', 'lateConversion'].includes((d.data() as any).type))
+            .filter((d) => ['attendanceReminder', 'lateConversion', 'absenceWarning', 'absenceDrop'].includes((d.data() as any).type))
             .map((d) => {
               const n: any = d.data();
               return { id: d.id, title: n.title || 'Attendance reminder', message: n.message || '', read: !!n.read, createdAt: n.createdAt?.toDate?.() ?? null };
@@ -1627,6 +1638,7 @@ implements OnInit, OnDestroy {
           subjects: this.botSubjects(),
           policy: this.policy,
           stats: chat.subjectId ? computeStats(subjectRecords) : null,
+          consecutive: chat.subjectId ? absenceStreak(subjectRecords.map((r) => ({ date: r.key, status: r.status })), this.policy).consecutive : 0,
           recentLates: subjectRecords.filter((r) => r.status === 'Late').slice(-3)
             .map((r) => ({ date: r.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), arrivalTime: r.arrivalTime ?? '' }))
         });
